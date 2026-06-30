@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+
+<body class="{{ 'embed-page' if embedded else '' }}">
+    {% if not embedded %}
+    <div class="vnc-top">
+        <strong>{{ pc.nome }}</strong>
+        <span>{{ pc.setor }}{% if pc.celula %} / {{ pc.celula }}{% endif %} - Host: {{ pc.host or "-" }}{% if pc.ip %} |
+            IP: {{ pc.ip }}{% endif %}</span>
+        <a href="{{ url_for('dashboard') }}">Voltar</a>
+    </div>
+    {% endif %}
+    <div class="vnc-placeholder {{ status.severity }}">
+        <h2>{{ pc.nome }}</h2>
+        <p>{{ status.label }}</p>
+        <p class="small">Host: {{ pc.host or "-" }}{% if pc.ip %} | IP: {{ pc.ip }}{% endif %} | Porta UltraVNC: {{
+            pc.porta_vnc }}</p>
+        <p class="small">Verifique se o VNC está instalado, iniciado e liberado no firewall.</p>
+    </div>
+</body>
+
+</html>

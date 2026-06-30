@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{{ pc.nome }}</title>
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+
+<body class="{{ 'embed-page' if embedded else 'vnc-page' }}">
+    {% if not embedded %}
+    <div class="vnc-top">
+        <strong>{{ pc.nome }}</strong>
+        <span>{{ pc.setor }}{% if pc.celula %} / {{ pc.celula }}{% endif %} - Host: {{ pc.host or "-" }}{% if pc.ip %} |
+            IP: {{ pc.ip }}{% endif %}</span>
+        <span class="vnc-slot-info">{{ masked_vnc_slot }}</span>
+        <a href="{{ url_for('dashboard') }}">Voltar</a>
+    </div>
+    {% endif %}
+
+    <div class="vnc-custom-frame">
+        <div id="vncScreen" class="vnc-screen"></div>
+        <div id="vncStatus" class="vnc-status-panel">
+            <strong>{{ pc.nome }}</strong>
+            <span>Preparando conexão UltraVNC...</span>
+        </div>
+    </div>
+
+    <script id="vncConfig" type="application/json">{{ vnc_config|tojson }}</script>
+    <script src="{{ url_for('static', filename='js/csrf.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/vnc_frame.js', v='58.0') }}"></script>
+</body>
+
+</html>

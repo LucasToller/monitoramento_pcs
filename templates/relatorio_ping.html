@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+{% set title = "Qualidade do Ping - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Qualidade do ping</h1>
+        <p>Histórico de pacotes, perdas, latência e períodos de indisponibilidade registrados pela coleta contínua.</p>
+    </div>
+    <details class="export-menu compact-export-menu" id="pingExportMenu">
+        <summary class="button ghost">Exportar</summary>
+        <form class="export-panel export-panel-compact" method="get">
+            <strong>Exportar período filtrado</strong>
+            <span>O XLSX inclui comparação, períodos de falha e até 100.000 amostras detalhadas.</span>
+            <input type="hidden" name="q" value="{{ filtros.q }}">
+            <input type="hidden" name="inicio" value="{{ filtros.inicio_input }}">
+            <input type="hidden" name="fim" value="{{ filtros.fim_input }}">
+            <input type="hidden" name="categoria" value="{{ filtros.categoria }}">
+            <input type="hidden" name="setor" value="{{ filtros.setor }}">
+            <input type="hidden" name="computador_id" value="{{ filtros.computador_id }}">
+            <input type="hidden" name="origem" value="{{ filtros.origem }}">
+            <input type="hidden" name="ordem" value="{{ filtros.ordem }}">
+            <div class="actions no-margin">
+                <button class="button ghost" type="submit"
+                    formaction="{{ url_for('relatorio_ping_exportar', fmt='csv') }}">CSV</button>
+                <button class="button ghost" type="submit"
+                    formaction="{{ url_for('relatorio_ping_exportar', fmt='xlsx') }}">XLSX</button>
+                <button class="button" type="submit"
+                    formaction="{{ url_for('relatorio_ping_exportar', fmt='pdf') }}">PDF</button>
+            </div>
+        </form>
+    </details>
+</section>
+
+{% if filtros.notice %}
+<div class="message warning">{{ filtros.notice }}</div>
+{% endif %}
+
+<section class="summary-grid ping-report-summary-grid">
+    <div class="summary-card"><span>Computadores</span><strong>{{ report.summary.computer_count }}</strong></div>
+    <div class="summary-card"><span>Amostras</span><strong>{{ report.summary.sample_count }}</strong></div>
+    <div class="summary-card ok"><span>Pacotes recebidos</span><strong>{{ report.summary.received }}</strong></div>
+    <div class="summary-card {{ 'critical' if report.summary.lost else '' }}"><span>Pacotes perdidos</span><strong>{{
+            report.summary.lost }}</strong></div>
+    <div
+        class="summary-card {{ 'critical' if report.summary.loss_percent >= 10 else ('warning' if report.summary.loss_percent > 0 else 'ok') }}">
+        <span>Perda total</span><strong>{{ '%.2f'|format(report.summary.loss_percent) }}%</strong>
+    </div>
+    <div class="summary-card"><span>Latência média</span><strong>{{ ('%.2f ms'|format(report.summary.latency_avg)) if
+            report.summary.latency_avg is not none else '-' }}</strong></div>
+    <div class="summary-card warning"><span>Períodos de falha</span><strong>{{ report.summary.incident_count }}</strong>
+    </div>
+    <div class="summary-card"><span>Maior sequência de perdas</span><strong>{{ report.summary.longest_loss_streak
+            }}</strong></div>
+</section>
+
+<form id="pingReportFilters" class="filters filter-toolbar ping-report-filter-toolbar" method="get">
+    <div class="ping-filter-row ping-filter-row-primary">
+        <input class="filter-search ping-report-search" name="q" type="search" value="{{ filtros.q }}"
+            placeholder="Buscar por computador, categoria, setor, local, endereço ou falha...">
+
+        <select name="categoria" class="filter-select">
+            <option value="">Todas as categorias</option>
+            {% for categoria in categorias %}
+            <option value="{{ categoria }}" {% if filtros.categoria==categoria %}selected{% endif %}>{{ categoria }}
+            </option>
+            {% endfor %}
+        </select>
+
+        <select name="setor" class="filter-select">
+            <option value="">Todos os setores</option>
+            {% for setor in setores %}
+            <option value="{{ setor }}" {% if filtros.setor==setor %}selected{% endif %}>{{ setor }}</option>
+            {% endfor %}
+        </select>
+
+        <select name="computador_id" class="filter-select-wide">
+            <option value="0">Todos os computadores</option>
+            {% for pc in computadores %}
+            <option value="{{ pc.id }}" {% if filtros.computador_id==pc.id %}selected{% endif %}>
+                {{ pc.nome }} — {{ pc.setor or 'Sem setor' }}{% if not pc.ping_ativo %} — ping desativado{% endif %}
+            </option>
+            {% endfor %}
+        </select>
+
+        <select name="origem" class="filter-select">
+            <option value="">Todas as origens</option>
+            <option value="continuo" {% if filtros.origem=='continuo' %}selected{% endif %}>Coleta contínua</option>
+            <option value="automatico" {% if filtros.origem=='automatico' %}selected{% endif %}>Monitoramento automático
+            </option>
+            <option value="manual" {% if filtros.origem=='manual' %}selected{% endif %}>Teste manual</option>
+        </select>
+    </div>
+
+    <div class="ping-filter-row ping-filter-row-secondary">
+        <label class="ping-date-filter">
+            <span>De</span>
+            <input name="inicio" type="datetime-local" value="{{ filtros.inicio_input }}">
+        </label>
+        <label class="ping-date-filter">
+            <span>Até</span>
+            <input name="fim" type="datetime-local" value="{{ filtros.fim_input }}">
+        </label>
+
+        <select name="ordem" class="filter-select-wide">
+            <option value="perda_desc" {% if filtros.ordem=='perda_desc' %}selected{% endif %}>Maior perda primeiro
+            </option>
+            <option value="latencia_desc" {% if filtros.ordem=='latencia_desc' %}selected{% endif %}>Maior latência
+                primeiro
+            </option>
+            <option value="falhas_desc" {% if filtros.ordem=='falhas_desc' %}selected{% endif %}>Mais períodos de falha
+            </option>
+            <option value="amostras_desc" {% if filtros.ordem=='amostras_desc' %}selected{% endif %}>Mais amostras
+            </option>
+            <option value="setor" {% if filtros.ordem=='setor' %}selected{% endif %}>Setor</option>
+            <option value="nome" {% if filtros.ordem=='nome' %}selected{% endif %}>Computador A-Z</option>
+        </select>
+
+        <div class="filter-actions">
+            <a class="button ghost" href="{{ url_for('relatorio_ping') }}">Limpar</a>
+        </div>
+    </div>
+</form>
+
+<div class="report-history-management-bar">
+    <div>
+        <strong>Gerenciar histórico de ping</strong>
+        <span class="muted-text">A limpeza afeta também a tela Disponibilidade, pois os dois relatórios usam as mesmas amostras.</span>
+    </div>
+    <div class="actions wrap-actions no-margin">
+        <button class="button ghost js-clean-ping-history" type="button" data-cleanup-mode="anteriores">Excluir anteriores ao período</button>
+        <button class="button ghost js-clean-ping-history" type="button" data-cleanup-mode="periodo">Excluir período filtrado</button>
+        <button class="button danger js-clean-ping-history" type="button" data-cleanup-mode="todos">Excluir todo o histórico</button>
+    </div>
+</div>
+
+<form id="pingHistoryCleanupForm" data-ping-cleanup-form method="post" action="{{ url_for('relatorio_ping_limpar') }}"
+    data-period-start="{{ filtros.inicio }}" data-period-end="{{ filtros.fim }}" data-source-label="Qualidade do Ping">
+    <input type="hidden" name="modo" data-cleanup-mode-input>
+    <input type="hidden" name="confirmacao" data-cleanup-confirmation-input>
+    <input type="hidden" name="return_to" value="{{ return_to }}">
+    <input type="hidden" name="q" value="{{ filtros.q }}">
+    <input type="hidden" name="inicio" value="{{ filtros.inicio_input }}">
+    <input type="hidden" name="fim" value="{{ filtros.fim_input }}">
+    <input type="hidden" name="categoria" value="{{ filtros.categoria }}">
+    <input type="hidden" name="setor" value="{{ filtros.setor }}">
+    <input type="hidden" name="computador_id" value="{{ filtros.computador_id }}">
+    <input type="hidden" name="origem" value="{{ filtros.origem }}">
+    <input type="hidden" name="resultado" value="{{ filtros.resultado }}">
+    <input type="hidden" name="ordem" value="{{ filtros.ordem }}">
+</form>
+
+<div class="security-note ping-retention-note">
+    A retenção atual é de <strong>{{ retention_days }} dia(s)</strong>. O período consultado é limitado a 31 dias para
+    evitar consultas excessivas no SQLite. Computadores com ping desativado continuam com os dados antigos até a retenção automática ou uma limpeza
+    administrativa nesta tela.
+</div>
+
+{% if report.timeline_target %}
+<section class="detail-card ping-timeline-card">
+    <div class="detail-card-heading">
+        <div>
+            <h2>Linha do tempo — {{ report.timeline_target.name }}</h2>
+            <p class="muted-text">
+                {{ report.timeline.start }} até {{ report.timeline.end }} · últimas {{ report.timeline.samples|length }}
+                amostras do período
+            </p>
+        </div>
+        {% if report.timeline_target.computer_id %}
+        <div class="actions no-margin">
+            <a class="button ghost"
+                href="{{ url_for('computador_detalhes', pc_id=report.timeline_target.computer_id) }}">Detalhes do
+                computador</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="ping-chart-shell">
+        <div class="ping-chart-scale">
+            <span>{{ report.timeline.max_latency if report.timeline.max_latency is not none else 0 }} ms</span>
+            <span>0 ms</span>
+        </div>
+        <svg class="ping-latency-chart" viewBox="0 0 1000 220" preserveAspectRatio="none" role="img"
+            aria-label="Linha de latência das amostras recebidas">
+            <line x1="0" y1="10" x2="1000" y2="10"></line>
+            <line x1="0" y1="105" x2="1000" y2="105"></line>
+            <line x1="0" y1="200" x2="1000" y2="200"></line>
+            {% for series in report.timeline.series %}
+            {% if series|length > 1 %}
+            <polyline
+                points="{% for point in series %}{{ point.x }},{{ point.y }}{% if not loop.last %} {% endif %}{% endfor %}">
+            </polyline>
+            {% elif series %}
+            <circle cx="{{ series[0].x }}" cy="{{ series[0].y }}" r="4"></circle>
+            {% endif %}
+            {% endfor %}
+        </svg>
+    </div>
+
+    <div class="ping-status-strip" aria-label="Resultado de cada amostra">
+        {% for sample in report.timeline.samples %}
+        <span class="ping-status-sample {{ 'is-ok' if sample.success else 'is-loss' }}"
+            title="{{ sample.created_at }} · {{ sample.result }}{% if sample.latency_ms is not none %} · {{ sample.latency_ms }} ms{% elif sample.failure_detail %} · {{ sample.failure_detail }}{% endif %}"></span>
+        {% endfor %}
+    </div>
+    <div class="ping-chart-legend">
+        <span><i class="is-ok"></i> Recebido</span>
+        <span><i class="is-loss"></i> Perdido</span>
+        <span class="muted-text">A linha é interrompida quando não existe resposta.</span>
+    </div>
+</section>
+{% endif %}
+
+<section class="detail-card">
+    <div class="detail-card-heading">
+        <div>
+            <h2>Comparação entre computadores</h2>
+            <p class="muted-text">Os percentuais usam somente as amostras incluídas no período e nos filtros atuais.</p>
+        </div>
+        {% if report.summary.computers_with_loss %}
+        <span class="status-pill status-warning">{{ report.summary.computers_with_loss }} computador(es) com
+            perda</span>
+        {% else %}
+        <span class="status-pill status-ok">Nenhuma perda no período</span>
+        {% endif %}
+    </div>
+
+    <div class="table-wrap ping-comparison-table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Computador</th>
+                    <th>Categoria</th>
+                    <th>Setor</th>
+                    <th>Amostras</th>
+                    <th>Recebidos</th>
+                    <th>Perdidos</th>
+                    <th>Perda</th>
+                    <th>Latência mín.</th>
+                    <th>Latência méd.</th>
+                    <th>Latência máx.</th>
+                    <th>Maior sequência</th>
+                    <th>Falhas</th>
+                    <th>Última amostra</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in report.rows %}
+                <tr>
+                    <td>
+                        {% if row.computer_id %}
+                        <a
+                            href="{{ url_for('relatorio_ping', inicio=filtros.inicio_input, fim=filtros.fim_input, computador_id=row.computer_id, origem=filtros.origem, ordem=filtros.ordem) }}">{{
+                            row.name }}</a>
+                        {% else %}
+                        {{ row.name }}
+                        {% endif %}
+                    </td>
+                    <td>{{ row.category }}</td>
+                    <td>{{ row.sector }}</td>
+                    <td>{{ row.sample_count }}</td>
+                    <td>{{ row.received }}</td>
+                    <td>{{ row.lost }}</td>
+                    <td><span
+                            class="status-pill {{ 'status-critical' if row.loss_percent >= 10 else ('status-warning' if row.loss_percent > 0 else 'status-ok') }}">{{
+                            '%.2f'|format(row.loss_percent) }}%</span></td>
+                    <td>{{ (row.latency_min ~ ' ms') if row.latency_min is not none else '-' }}</td>
+                    <td>{{ (row.latency_avg ~ ' ms') if row.latency_avg is not none else '-' }}</td>
+                    <td>{{ (row.latency_max ~ ' ms') if row.latency_max is not none else '-' }}</td>
+                    <td>{{ row.longest_loss_streak }}</td>
+                    <td>{{ row.incident_count }}</td>
+                    <td>{{ row.last_sample or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="13">Nenhuma amostra encontrada para os filtros informados.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="detail-card">
+    <div class="detail-card-heading">
+        <div>
+            <h2>Períodos de indisponibilidade</h2>
+            <p class="muted-text">Cada linha reúne uma sequência contínua de perdas até a primeira resposta posterior.
+            </p>
+        </div>
+        <span class="muted-text">Exibindo até 100 períodos mais recentes</span>
+    </div>
+
+    <div class="table-wrap ping-incidents-table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Computador</th>
+                    <th>Setor</th>
+                    <th>Início</th>
+                    <th>Última perda</th>
+                    <th>Recuperação</th>
+                    <th>Duração</th>
+                    <th>Perdas seguidas</th>
+                    <th>Situação</th>
+                    <th>Motivo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for incident in report.incidents %}
+                <tr>
+                    <td>{{ incident.name }}</td>
+                    <td>{{ incident.sector }}</td>
+                    <td>{{ incident.started_at }}</td>
+                    <td>{{ incident.last_loss_at }}</td>
+                    <td>{{ incident.recovered_at or '-' }}</td>
+                    <td>{{ incident.duration }}</td>
+                    <td>{{ incident.lost_samples }}</td>
+                    <td><span class="status-pill {{ 'status-ok' if incident.recovered_at else 'status-critical' }}">{{
+                            incident.status }}</span></td>
+                    <td>{{ incident.failure_detail }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9">Nenhum período de indisponibilidade encontrado.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% if report.timeline_target %}
+<section class="detail-card">
+    <div class="detail-card-heading">
+        <div>
+            <h2>Amostras recentes — {{ report.timeline_target.name }}</h2>
+            <p class="muted-text">Últimas {{ report.recent_samples|length }} amostras do computador exibido na linha do
+                tempo.</p>
+        </div>
+    </div>
+    <div class="table-wrap compact-table ping-recent-samples-table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Data/Hora</th>
+                    <th>Origem</th>
+                    <th>Destino</th>
+                    <th>Resultado</th>
+                    <th>Latência</th>
+                    <th>Motivo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sample in report.recent_samples %}
+                <tr>
+                    <td>{{ sample.created_at }}</td>
+                    <td>{{ sample.origin_label }}</td>
+                    <td>{{ sample.address or '-' }}</td>
+                    <td><span class="status-pill {{ 'status-ok' if sample.success else 'status-critical' }}">{{
+                            sample.result }}</span></td>
+                    <td>{{ (sample.latency_ms ~ ' ms') if sample.latency_ms is not none else '-' }}</td>
+                    <td>{{ sample.failure_detail or '-' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<script src="{{ url_for('static', filename='js/ping_history_cleanup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/relatorio_ping.js') }}"></script>
+{% endblock %}

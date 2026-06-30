@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8">
+    <title>{{ title or app_title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon_monitoramento.svg') }}">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    <script src="{{ url_for('static', filename='js/search_utils.js') }}"></script>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <img class="brand-logo" src="{{ url_for('static', filename='img/logo_monitoramento.svg') }}" alt="Monitoramento de Computadores">
+            <div>
+                <strong>{{ app_title }}</strong>
+                <span class="subtle">{{ org_label }}</span>
+            </div>
+        </div>
+        {% if current_user %}
+        <nav>
+            {% if is_admin %}
+            <a href="{{ url_for('dashboard') }}">Dashboard</a>
+            <a href="{{ url_for('wallboard') }}">Wallboard</a>
+            <a href="{{ url_for('computadores') }}">Computadores e Relatórios</a>
+            <a href="{{ url_for('inventario') }}">Inventário TI</a>
+            <a href="{{ url_for('relatorio_ping') }}">Qualidade do Ping</a>
+            <a href="{{ url_for('relatorio_disponibilidade') }}">Disponibilidade</a>
+            <a href="{{ url_for('alertas') }}">Alertas</a>
+            <a href="{{ url_for('eventos') }}">Eventos</a>
+            <a href="{{ url_for('usuarios') }}">Usuários</a>
+            <a href="{{ url_for('grupos') }}">Grupos</a>
+            <a href="{{ url_for('configuracoes') }}">Configurações</a>
+            {% else %}
+            <a href="{{ url_for('wallboard') }}">Wallboard</a>
+            {% endif %}
+        </nav>
+        <div class="user-menu">
+            <span>{{ current_user.nome or current_user.username }} <small>{{ current_user.perfil }}</small></span>
+            <a class="button ghost small-button" href="{{ url_for('alterar_senha') }}">Senha</a>
+            <a class="button ghost small-button" href="{{ url_for('logout') }}">Sair</a>
+        </div>
+        {% endif %}
+    </header>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="messages">
+            {% for category, message in messages %}
+            <div class="message {{ category }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+    <script src="{{ url_for('static', filename='js/csrf.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/password_fields.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/table_scrollbar.js') }}"></script>
+</body>
+
+</html>

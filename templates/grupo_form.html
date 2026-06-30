@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% set title = ("Editar grupo" if grupo else "Novo grupo") ~ " - " ~ app_title %}
+{% set nome_atual = request.form.get('nome', grupo.nome if grupo else '') %}
+{% set descricao_atual = request.form.get('descricao', grupo.descricao if grupo and grupo.descricao else '') %}
+{% set modos_atual = request.form.get('modos_permitidos', grupo.modos_permitidos if grupo and grupo.modos_permitidos
+else ('ambos' if grupo and grupo.permitir_vnc else 'compacto')) %}
+{% set categoria_atual = request.form.get('filtro_categoria', grupo.filtro_categoria if grupo and grupo.filtro_categoria
+else '') %}
+{% set status_atual = request.form.get('filtro_status', grupo.filtro_status if grupo and grupo.filtro_status else '') %}
+{% set modo_atual = request.form.get('filtro_modo', grupo.filtro_modo if grupo and grupo.filtro_modo else ('vnc' if
+modos_atual == 'vnc' else 'compacto')) %}
+{% set ordem_atual = request.form.get('filtro_ordem', grupo.filtro_ordem if grupo and grupo.filtro_ordem else
+'problemas') %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>{{ "Editar grupo" if grupo else "Novo grupo" }}</h1>
+        <p>Categorias, setores e modos definem o limite real de acesso dos visualizadores no Wallboard e nas APIs.</p>
+    </div>
+    <a class="button ghost" href="{{ return_to }}">Voltar</a>
+</section>
+
+<form class="form-card" method="post" id="grupoForm">
+    <input type="hidden" name="return_to" value="{{ return_to }}">
+    <div class="form-grid">
+        <label>
+            Nome do grupo
+            <input name="nome" maxlength="80" required value="{{ nome_atual }}" placeholder="Ex: Produção - Cinto">
+        </label>
+
+        <label>
+            Descrição
+            <input name="descricao" maxlength="500" value="{{ descricao_atual }}"
+                placeholder="Ex: Wallboard dos líderes da área de Cinto">
+        </label>
+
+        <label class="check">
+            <input name="ativo" type="checkbox" {% if request.method=='POST' %}{% if request.form.get('ativo')=='on'
+                %}checked{% endif %}{% elif not grupo or grupo.ativo %}checked{% endif %}>
+            Grupo ativo
+        </label>
+
+        <label>
+            Modos permitidos
+            <select name="modos_permitidos" id="grupoModosPermitidos">
+                <option value="compacto" {% if modos_atual=='compacto' %}selected{% endif %}>Somente compacto</option>
+                <option value="vnc" {% if modos_atual=='vnc' %}selected{% endif %}>Somente ao vivo</option>
+                <option value="ambos" {% if modos_atual=='ambos' %}selected{% endif %}>Compacto e ao vivo</option>
+            </select>
+            <small>Essa opção substitui a antiga permissão separada de noVNC.</small>
+        </label>
+    </div>
+
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading group-permission-heading">
+            <div>
+                <h2>Categorias liberadas</h2>
+                <small>O acesso pode ser limitado à Produção, ao Administrativo ou a qualquer combinação
+                    cadastrada.</small>
+            </div>
+            <div class="actions no-margin group-selection-actions">
+                <button class="button ghost" type="button" data-group-select="categorias" data-action="all">Marcar
+                    todas</button>
+                <button class="button ghost" type="button" data-group-select="categorias"
+                    data-action="none">Limpar</button>
+            </div>
+        </div>
+
+        {% if categorias %}
+        <div class="computer-responsible-options group-category-options" id="grupoCategorias">
+            {% for categoria in categorias %}
+            <label class="computer-responsible-option">
+                <input type="checkbox" name="categorias" value="{{ categoria }}" {% if categoria in
+                    categorias_selecionadas %}checked{% endif %}>
+                <span class="computer-responsible-option-content">
+                    <span class="computer-responsible-option-title"><strong>{{ categoria }}</strong></span>
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+        <p class="filter-result-note group-selection-count" id="grupoCategoriasCount"></p>
+        {% else %}
+        <p class="muted-text">Nenhuma categoria foi encontrada nos computadores cadastrados.</p>
+        {% endif %}
+    </section>
+
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading group-permission-heading">
+            <div>
+                <h2>Setores liberados</h2>
+                <small>O visualizador enxergará somente computadores que pertençam ao mesmo grupo de categoria e setor.
+                    Grupo sem setor não libera nenhum computador.</small>
+            </div>
+            <div class="actions no-margin group-selection-actions">
+                <button class="button ghost" type="button" data-group-select="setores" data-action="all">Marcar
+                    todos</button>
+                <button class="button ghost" type="button" data-group-select="setores"
+                    data-action="none">Limpar</button>
+            </div>
+        </div>
+
+        {% if setores %}
+        <div class="computer-responsible-options group-sector-options" id="grupoSetores">
+            {% for setor in setores %}
+            <label class="computer-responsible-option">
+                <input type="checkbox" name="setores" value="{{ setor }}" {% if setor in setores_selecionados
+                    %}checked{% endif %}>
+                <span class="computer-responsible-option-content">
+                    <span class="computer-responsible-option-title"><strong>{{ setor }}</strong></span>
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+        <p class="filter-result-note group-selection-count" id="grupoSetoresCount"></p>
+        {% else %}
+        <p class="muted-text">Nenhum setor foi encontrado nos computadores cadastrados.</p>
+        {% endif %}
+    </section>
+
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Filtros padrão</h2>
+                <small>São aplicados na primeira abertura. O usuário pode trocar os filtros apenas dentro das
+                    categorias, setores e modos liberados.</small>
+            </div>
+        </div>
+
+        <div class="form-grid">
+            <label>
+                Categoria padrão
+                <select name="filtro_categoria" id="grupoCategoriaPadrao">
+                    <option value="">Todas as categorias liberadas</option>
+                    {% for categoria in categorias %}<option value="{{ categoria }}" {% if categoria_atual==categoria
+                        %}selected{% endif %}>{{ categoria }}</option>{% endfor %}
+                </select>
+            </label>
+
+            <div class="group-default-sector-field">
+                <span class="form-field-title">Setores padrão</span>
+                <input type="hidden" name="filtro_setores_present" value="1">
+                <details class="wallboard-sector-filter group-default-sector-filter" id="grupoSetoresPadrao">
+                    <summary aria-label="Selecionar setores padrão">
+                        <span class="wallboard-sector-summary-text" id="grupoSetoresPadraoResumo">
+                            {% if not setores_selecionados %}
+                            Nenhum setor liberado
+                            {% elif not setores_padrao_selecionados %}
+                            Todos os setores liberados
+                            {% elif setores_padrao_selecionados|length == 1 %}
+                            {{ setores_padrao_selecionados|list|first }}
+                            {% else %}
+                            {{ setores_padrao_selecionados|length }} setores selecionados
+                            {% endif %}
+                        </span>
+                    </summary>
+                    <div class="wallboard-sector-menu group-default-sector-menu" role="group"
+                        aria-label="Setores padrão do grupo">
+                        <div class="wallboard-sector-menu-heading">
+                            <div>
+                                <strong>Setores padrão</strong>
+                                <small>Sem seleção, o Wallboard inicia com todos os setores liberados.</small>
+                            </div>
+                            <span id="grupoSetoresPadraoCount">{{ setores_padrao_selecionados|length }}
+                                selecionado(s)</span>
+                        </div>
+                        <input id="grupoSetoresPadraoBusca" class="wallboard-sector-search" type="search"
+                            placeholder="Pesquisar setor" autocomplete="off" aria-label="Pesquisar setor padrão">
+                        <div class="wallboard-sector-options" id="grupoSetoresPadraoOpcoes">
+                            {% for setor in setores %}
+                            <label class="wallboard-sector-option" data-default-sector-option
+                                data-sector-name="{{ setor|lower|e }}">
+                                <input type="checkbox" name="filtro_setores" value="{{ setor }}" {% if setor in
+                                    setores_padrao_selecionados %}checked{% endif %}>
+                                <span>{{ setor }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                        <div class="wallboard-sector-actions">
+                            <button type="button" class="wallboard-sector-action" data-default-sector-select-all>Marcar
+                                todos</button>
+                            <button type="button" class="wallboard-sector-action"
+                                data-default-sector-clear>Limpar</button>
+                            <button type="button" class="wallboard-sector-action is-primary"
+                                data-default-sector-apply>Aplicar</button>
+                        </div>
+                    </div>
+                </details>
+                <small>Você pode definir um ou vários setores para a primeira abertura.</small>
+            </div>
+
+            <label>
+                Status padrão
+                <select name="filtro_status">
+                    <option value="" {% if not status_atual %}selected{% endif %}>Todos</option>
+                    <option value="critical" {% if status_atual=='critical' %}selected{% endif %}>Offline</option>
+                    <option value="warning" {% if status_atual=='warning' %}selected{% endif %}>VNC falhando</option>
+                    <option value="ok" {% if status_atual=='ok' %}selected{% endif %}>VNC OK</option>
+                </select>
+            </label>
+
+            <label>
+                Modo padrão
+                <select name="filtro_modo" id="grupoModoPadrao">
+                    <option value="compacto" {% if modo_atual=='compacto' %}selected{% endif %}>Compacto</option>
+                    <option value="vnc" {% if modo_atual=='vnc' %}selected{% endif %}>Ao vivo</option>
+                </select>
+                <small>As opções são ajustadas automaticamente conforme os modos permitidos.</small>
+            </label>
+
+            <label>
+                Ordenação padrão
+                <select name="filtro_ordem">
+                    <option value="problemas" {% if ordem_atual=='problemas' %}selected{% endif %}>Problemas primeiro
+                    </option>
+                    <option value="criticos" {% if ordem_atual=='criticos' %}selected{% endif %}>Críticos primeiro
+                    </option>
+                    <option value="az" {% if ordem_atual=='az' %}selected{% endif %}>A-Z</option>
+                    <option value="za" {% if ordem_atual=='za' %}selected{% endif %}>Z-A</option>
+                    <option value="setor" {% if ordem_atual=='setor' %}selected{% endif %}>Setor</option>
+                    <option value="sistema" {% if ordem_atual=='sistema' %}selected{% endif %}>Sistema</option>
+                    <option value="check_recente" {% if ordem_atual=='check_recente' %}selected{% endif %}>Check recente
+                    </option>
+                    <option value="check_antigo" {% if ordem_atual=='check_antigo' %}selected{% endif %}>Check antigo
+                    </option>
+                </select>
+            </label>
+        </div>
+    </section>
+
+    <div class="actions">
+        <button class="button" type="submit">Salvar</button>
+        <a class="button ghost" href="{{ return_to }}">Cancelar</a>
+    </div>
+</form>
+<script src="{{ url_for('static', filename='js/grupo_form.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,1 @@
+raise ImportError("numpy desativado para o subprocesso websockify")

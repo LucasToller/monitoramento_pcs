@@ -1,0 +1,377 @@
+{% extends "base.html" %}
+{% set title = "Disponibilidade e Estabilidade - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Disponibilidade e estabilidade</h1>
+        <p>Indicadores operacionais por computador e setor, separando indisponibilidade real, ping desativado e ausência
+            de coleta.</p>
+    </div>
+    <details class="export-menu compact-export-menu" id="availabilityExportMenu">
+        <summary class="button ghost">Exportar</summary>
+        <form class="export-panel export-panel-compact" method="get">
+            <strong>Exportar período filtrado</strong>
+            <span>O XLSX inclui resumo, parâmetros, computadores, setores e períodos detalhados.</span>
+            <input type="hidden" name="q" value="{{ filtros.q }}">
+            <input type="hidden" name="inicio" value="{{ filtros.inicio_input }}">
+            <input type="hidden" name="fim" value="{{ filtros.fim_input }}">
+            <input type="hidden" name="categoria" value="{{ filtros.categoria }}">
+            <input type="hidden" name="setor" value="{{ filtros.setor }}">
+            <input type="hidden" name="computador_id" value="{{ filtros.computador_id }}">
+            <input type="hidden" name="criticidade" value="{{ filtros.criticidade }}">
+            <input type="hidden" name="ordem" value="{{ filtros.ordem }}">
+            <div class="actions no-margin">
+                <button class="button ghost" type="submit"
+                    formaction="{{ url_for('relatorio_disponibilidade_exportar', fmt='csv') }}">CSV</button>
+                <button class="button ghost" type="submit"
+                    formaction="{{ url_for('relatorio_disponibilidade_exportar', fmt='xlsx') }}">XLSX</button>
+                <button class="button" type="submit"
+                    formaction="{{ url_for('relatorio_disponibilidade_exportar', fmt='pdf') }}">PDF</button>
+            </div>
+        </form>
+    </details>
+</section>
+
+{% if filtros.notice %}
+<div class="message warning">{{ filtros.notice }}</div>
+{% endif %}
+
+<section class="summary-grid availability-report-summary-grid">
+    <div class="summary-card"><span>Computadores</span><strong>{{ report.summary.computer_count }}</strong></div>
+    <div
+        class="summary-card {{ '' if report.summary.availability_percent is none else ('ok' if report.summary.availability_percent >= 99 else ('warning' if report.summary.availability_percent >= 95 else 'critical')) }}">
+        <span>Disponibilidade média</span>
+        <strong>{{ ('%.2f%%'|format(report.summary.availability_percent)) if report.summary.availability_percent is not
+            none else '-' }}</strong>
+    </div>
+    <div class="summary-card ok"><span>Tempo estimado online</span><strong>{{ report.summary.online_duration }}</strong>
+    </div>
+    <div class="summary-card {{ 'critical' if report.summary.offline_seconds else '' }}"><span>Tempo estimado
+            offline</span><strong>{{ report.summary.offline_duration }}</strong></div>
+    <div class="summary-card warning"><span>Quedas observadas</span><strong>{{ report.summary.drop_count }}</strong>
+    </div>
+    <div class="summary-card"><span>Duração média das quedas</span><strong>{{ report.summary.average_drop_duration
+            }}</strong></div>
+    <div class="summary-card"><span>Maior indisponibilidade</span><strong>{{ report.summary.longest_drop_duration
+            }}</strong></div>
+    <div class="summary-card {{ 'warning' if report.summary.computers_without_data else '' }}"><span>Computadores sem
+            dados</span><strong>{{ report.summary.computers_without_data }}</strong></div>
+</section>
+
+<form id="availabilityReportFilters" class="filters filter-toolbar availability-report-filter-toolbar" method="get">
+    <div class="availability-filter-row availability-filter-row-primary">
+        <input class="filter-search availability-report-search" name="q" type="search" value="{{ filtros.q }}"
+            placeholder="Buscar por computador, host, IP, categoria, setor, local ou criticidade...">
+
+        <select name="categoria" class="filter-select">
+            <option value="">Todas as categorias</option>
+            {% for categoria in categorias %}
+            <option value="{{ categoria }}" {% if filtros.categoria==categoria %}selected{% endif %}>{{ categoria }}
+            </option>
+            {% endfor %}
+        </select>
+
+        <select name="setor" class="filter-select">
+            <option value="">Todos os setores</option>
+            {% for setor in setores %}
+            <option value="{{ setor }}" {% if filtros.setor==setor %}selected{% endif %}>{{ setor }}</option>
+            {% endfor %}
+        </select>
+
+        <select name="computador_id" class="filter-select-wide">
+            <option value="0">Todos os computadores</option>
+            {% for pc in computadores %}
+            <option value="{{ pc.id }}" {% if filtros.computador_id==pc.id %}selected{% endif %}>
+                {{ pc.nome }} — {{ pc.setor or 'Sem setor' }}{% if not pc.ativo %} — desativado{% elif not pc.ping_ativo
+                %} — ping desativado{% endif %}
+            </option>
+            {% endfor %}
+        </select>
+
+        <select name="criticidade" class="filter-select">
+            <option value="">Todas as criticidades</option>
+            {% for criticidade in criticidades %}
+            <option value="{{ criticidade }}" {% if filtros.criticidade==criticidade %}selected{% endif %}>{{
+                criticidade }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="availability-filter-row availability-filter-row-secondary">
+        <label class="availability-date-filter">
+            <span>De</span>
+            <input name="inicio" type="datetime-local" value="{{ filtros.inicio_input }}">
+        </label>
+        <label class="availability-date-filter">
+            <span>Até</span>
+            <input name="fim" type="datetime-local" value="{{ filtros.fim_input }}">
+        </label>
+
+        <select name="ordem" class="filter-select-wide">
+            <option value="disponibilidade_asc" {% if filtros.ordem=='disponibilidade_asc' %}selected{% endif %}>Menor
+                disponibilidade primeiro</option>
+            <option value="offline_desc" {% if filtros.ordem=='offline_desc' %}selected{% endif %}>Maior tempo offline
+            </option>
+            <option value="quedas_desc" {% if filtros.ordem=='quedas_desc' %}selected{% endif %}>Mais quedas observadas
+            </option>
+            <option value="sem_dados_desc" {% if filtros.ordem=='sem_dados_desc' %}selected{% endif %}>Maior período sem
+                coleta</option>
+            <option value="setor" {% if filtros.ordem=='setor' %}selected{% endif %}>Setor</option>
+            <option value="nome" {% if filtros.ordem=='nome' %}selected{% endif %}>Computador A-Z</option>
+        </select>
+
+        <div class="filter-actions">
+            <a class="button ghost" href="{{ url_for('relatorio_disponibilidade') }}">Limpar</a>
+        </div>
+    </div>
+</form>
+
+<div class="report-history-management-bar">
+    <div>
+        <strong>Gerenciar histórico de disponibilidade</strong>
+        <span class="muted-text">A limpeza remove as amostras compartilhadas com Qualidade do Ping, mas preserva o
+            histórico de ativação do monitoramento.</span>
+    </div>
+    <div class="actions wrap-actions no-margin">
+        <button class="button ghost js-clean-ping-history" type="button" data-cleanup-mode="anteriores">Excluir
+            anteriores ao período</button>
+        <button class="button ghost js-clean-ping-history" type="button" data-cleanup-mode="periodo">Excluir período
+            filtrado</button>
+        <button class="button danger js-clean-ping-history" type="button" data-cleanup-mode="todos">Excluir todo o
+            histórico</button>
+    </div>
+</div>
+
+<form id="availabilityHistoryCleanupForm" data-ping-cleanup-form method="post"
+    action="{{ url_for('relatorio_disponibilidade_limpar') }}" data-period-start="{{ filtros.inicio }}"
+    data-period-end="{{ filtros.fim }}" data-source-label="Disponibilidade">
+    <input type="hidden" name="modo" data-cleanup-mode-input>
+    <input type="hidden" name="confirmacao" data-cleanup-confirmation-input>
+    <input type="hidden" name="return_to" value="{{ return_to }}">
+    <input type="hidden" name="q" value="{{ filtros.q }}">
+    <input type="hidden" name="inicio" value="{{ filtros.inicio_input }}">
+    <input type="hidden" name="fim" value="{{ filtros.fim_input }}">
+    <input type="hidden" name="categoria" value="{{ filtros.categoria }}">
+    <input type="hidden" name="setor" value="{{ filtros.setor }}">
+    <input type="hidden" name="computador_id" value="{{ filtros.computador_id }}">
+    <input type="hidden" name="criticidade" value="{{ filtros.criticidade }}">
+    <input type="hidden" name="ordem" value="{{ filtros.ordem }}">
+</form>
+
+<div class="security-note availability-method-note">
+    A retenção atual é de <strong>{{ retention_days }} dia(s)</strong>. Intervalos superiores a
+    <strong>{{ report.calculation.gap_threshold_seconds }} segundos</strong> sem uma nova amostra não são prolongados
+    como online ou offline:
+    o trecho excedente é classificado como ausência de coleta. Testes manuais não alteram o cálculo temporal.
+</div>
+
+<section class="detail-card">
+    <div class="detail-card-heading">
+        <div>
+            <h2>Disponibilidade por computador</h2>
+            <p class="muted-text">A disponibilidade considera somente o tempo coberto por amostras válidas. Ping
+                desativado, computador desativado e ausência de coleta ficam fora do percentual.</p>
+        </div>
+        <span class="muted-text">Pior resultado: {{ report.summary.worst_computer }}</span>
+    </div>
+
+    <div class="table-wrap availability-computers-table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Computador</th>
+                    <th>Setor</th>
+                    <th>Criticidade</th>
+                    <th>Situação atual</th>
+                    <th>Disponibilidade</th>
+                    <th>Cobertura</th>
+                    <th>Online</th>
+                    <th>Offline</th>
+                    <th>Quedas</th>
+                    <th>Duração média</th>
+                    <th>Maior queda</th>
+                    <th>Sem coleta</th>
+                    <th>Perda</th>
+                    <th>Latência média</th>
+                    <th>Última amostra</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in report.rows %}
+                <tr>
+                    <td><a href="{{ url_for('computador_detalhes', pc_id=row.computer_id) }}">{{ row.name }}</a></td>
+                    <td>{{ row.sector }}</td>
+                    <td>{{ row.criticality }}</td>
+                    <td>{{ row.current_state }}</td>
+                    <td>
+                        {% if row.availability_percent is none %}
+                        <span class="status-pill">Sem dados</span>
+                        {% else %}
+                        <span
+                            class="status-pill {{ 'status-ok' if row.availability_percent >= 99 else ('status-warning' if row.availability_percent >= 95 else 'status-critical') }}">{{
+                            '%.2f'|format(row.availability_percent) }}%</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ ('%.2f%%'|format(row.coverage_percent)) if row.coverage_percent is not none else '-' }}</td>
+                    <td>{{ row.online_duration }}</td>
+                    <td>{{ row.offline_duration }}</td>
+                    <td>{{ row.drop_count }}</td>
+                    <td>{{ row.average_drop_duration }}</td>
+                    <td>{{ row.longest_drop_duration }}</td>
+                    <td>{{ row.no_collection_duration }}</td>
+                    <td>{{ '%.2f'|format(row.loss_percent) }}%</td>
+                    <td>{{ (row.latency_avg ~ ' ms') if row.latency_avg is not none else '-' }}</td>
+                    <td>{{ row.last_sample or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="15">Nenhum computador encontrado para os filtros informados.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="detail-card">
+    <div class="detail-card-heading">
+        <div>
+            <h2>Visão por setor</h2>
+            <p class="muted-text">O percentual do setor é ponderado pelo tempo observado de seus computadores.</p>
+        </div>
+    </div>
+    <div class="table-wrap availability-sectors-table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Setor</th>
+                    <th>Computadores</th>
+                    <th>Com dados</th>
+                    <th>Sem dados</th>
+                    <th>Disponibilidade</th>
+                    <th>Offline acumulado</th>
+                    <th>Sem coleta acumulada</th>
+                    <th>Quedas</th>
+                    <th>Mais instáveis</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sector in report.sectors %}
+                <tr>
+                    <td>{{ sector.sector }}</td>
+                    <td>{{ sector.computer_count }}</td>
+                    <td>{{ sector.computers_with_data }}</td>
+                    <td>{{ sector.computers_without_data }}</td>
+                    <td>{{ ('%.2f%%'|format(sector.availability_percent)) if sector.availability_percent is not none
+                        else '-' }}</td>
+                    <td>{{ sector.offline_duration }}</td>
+                    <td>{{ sector.no_collection_duration }}</td>
+                    <td>{{ sector.drop_count }}</td>
+                    <td>{{ sector.unstable_computers }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9">Nenhum setor encontrado.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="detail-card">
+    <div class="detail-card-heading">
+        <div>
+            <h2>Períodos de indisponibilidade real</h2>
+            <p class="muted-text">Cada período começa na primeira perda observada e termina na recuperação confirmada ou
+                no limite seguro de cobertura.</p>
+        </div>
+        <span class="muted-text">{{ report.incidents|length }} de {{ report.incidents_total }} período(s)</span>
+    </div>
+    <div class="table-wrap availability-incidents-table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Computador</th>
+                    <th>Setor</th>
+                    <th>Início</th>
+                    <th>Fim estimado</th>
+                    <th>Recuperação</th>
+                    <th>Duração</th>
+                    <th>Situação</th>
+                    <th>Motivo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for incident in report.incidents %}
+                <tr>
+                    <td>{{ incident.name }}</td>
+                    <td>{{ incident.sector }}</td>
+                    <td>{{ incident.started_at }}</td>
+                    <td>{{ incident.ended_at }}</td>
+                    <td>{{ incident.recovered_at or '-' }}</td>
+                    <td>{{ incident.duration }}</td>
+                    <td><span
+                            class="status-pill {{ 'status-ok' if incident.status == 'Recuperado' else 'status-warning' }}">{{
+                            incident.status }}</span></td>
+                    <td>{{ incident.failure_detail }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8">Nenhum período de indisponibilidade real encontrado.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="detail-card">
+    <div class="detail-card-heading">
+        <div>
+            <h2>Períodos sem coleta ou monitoramento</h2>
+            <p class="muted-text">Esses períodos são informativos e não reduzem a disponibilidade do computador.</p>
+        </div>
+        <span class="muted-text">{{ report.non_collection|length }} de {{ report.non_collection_total }}
+            período(s)</span>
+    </div>
+    <div class="table-wrap availability-gaps-table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Computador</th>
+                    <th>Setor</th>
+                    <th>Tipo</th>
+                    <th>Início</th>
+                    <th>Fim</th>
+                    <th>Duração</th>
+                    <th>Tratamento</th>
+                    <th>Explicação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for gap in report.non_collection %}
+                <tr>
+                    <td>{{ gap.name }}</td>
+                    <td>{{ gap.sector }}</td>
+                    <td>{{ gap.type }}</td>
+                    <td>{{ gap.started_at }}</td>
+                    <td>{{ gap.ended_at }}</td>
+                    <td>{{ gap.duration }}</td>
+                    <td>{{ gap.status }}</td>
+                    <td>{{ gap.reason }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8">Nenhum período sem coleta ou monitoramento encontrado.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<script src="{{ url_for('static', filename='js/ping_history_cleanup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/relatorio_disponibilidade.js') }}"></script>
+{% endblock %}

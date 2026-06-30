@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8">
+    <title>Wallboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon_monitoramento.svg') }}">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+
+<body class="wallboard-body">
+    <header class="wallboard-top">
+        <div class="wallboard-main-row">
+            <div class="wallboard-brand">
+                <img class="wallboard-logo" src="{{ url_for('static', filename='img/logo_monitoramento.svg') }}" alt="Monitoramento de Computadores">
+                <div>
+                    <strong>Wallboard</strong>
+                    <span>Visualização dos PCs{% if viewer_group_names %} · {{ viewer_group_names|join(', ') }}{% endif
+                        %}</span>
+                </div>
+            </div>
+
+            <form id="wallboardFilters" class="wallboard-filter-form" method="get">
+                {% if filtros.q %}
+                <input type="hidden" name="q" value="{{ filtros.q }}">
+                {% endif %}
+                <select name="categoria" class="filter-categoria" aria-label="Categoria">
+                    <option value="">Todas as categorias</option>
+                    {% for categoria in categorias %}
+                    <option value="{{ categoria }}" {% if filtros.categoria==categoria %}selected{% endif %}>{{
+                        categoria }}</option>
+                    {% endfor %}
+                </select>
+
+                <details class="wallboard-sector-filter filter-setor" id="wallboardSectorFilter">
+                    <summary aria-label="Selecionar setores">
+                        <span class="wallboard-sector-summary-text">
+                            {% if not filtros.setores %}
+                            Todos os setores
+                            {% elif filtros.setores|length == 1 %}
+                            {{ filtros.setores[0] }}
+                            {% elif filtros.setores|length == 2 %}
+                            {{ filtros.setores|join(' + ') }}
+                            {% else %}
+                            {{ filtros.setores|length }} setores selecionados
+                            {% endif %}
+                        </span>
+                    </summary>
+                    <div class="wallboard-sector-menu" role="group" aria-label="Filtro de setores">
+                        <div class="wallboard-sector-menu-heading">
+                            <div>
+                                <strong>Setores</strong>
+                                <small>Sem seleção, todos os setores permitidos são exibidos.</small>
+                            </div>
+                            <span id="wallboardSectorCount">{{ filtros.setores|length }} selecionado(s)</span>
+                        </div>
+                        <input id="wallboardSectorSearch" class="wallboard-sector-search" type="search"
+                            placeholder="Pesquisar setor" autocomplete="off" aria-label="Pesquisar setor">
+                        <div class="wallboard-sector-options" id="wallboardSectorOptions">
+                            {% for setor in setores %}
+                            <label class="wallboard-sector-option" data-sector-name="{{ setor|lower|e }}">
+                                <input type="checkbox" name="setor" value="{{ setor }}" {% if setor in filtros.setores
+                                    %}checked{% endif %}>
+                                <span>{{ setor }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                        <div class="wallboard-sector-actions">
+                            <button type="button" class="wallboard-sector-action" data-sector-select-all>Marcar
+                                todos</button>
+                            <button type="button" class="wallboard-sector-action" data-sector-clear>Limpar</button>
+                            <button type="button" class="wallboard-sector-action is-primary"
+                                data-sector-apply>Aplicar</button>
+                        </div>
+                    </div>
+                </details>
+
+                <select name="status" class="filter-status" aria-label="Status">
+                    <option value="">Todos os status</option>
+                    <option value="critical" {% if filtros.status=="critical" %}selected{% endif %}>Offline</option>
+                    <option value="warning" {% if filtros.status=="warning" %}selected{% endif %}>VNC falhando</option>
+                    <option value="ok" {% if filtros.status=="ok" %}selected{% endif %}>VNC OK</option>
+                </select>
+                <select name="modo" class="filter-modo" aria-label="Modo de visualização">
+                    {% if 'compacto' in viewer_allowed_modes %}
+                    <option value="compacto" {% if modo=="compacto" %}selected{% endif %}>Modo compacto</option>
+                    {% endif %}
+                    {% if 'vnc' in viewer_allowed_modes %}
+                    <option value="vnc" {% if modo=="vnc" %}selected{% endif %}>Modo ao vivo</option>
+                    {% endif %}
+                </select>
+                <select name="ordem" class="filter-ordem" aria-label="Ordenação">
+                    <option value="problemas" {% if filtros.ordem=="problemas" %}selected{% endif %}>Problemas primeiro
+                    </option>
+                    <option value="criticos" {% if filtros.ordem=="criticos" %}selected{% endif %}>Críticos primeiro
+                    </option>
+                    <option value="az" {% if filtros.ordem=="az" %}selected{% endif %}>A-Z</option>
+                    <option value="za" {% if filtros.ordem=="za" %}selected{% endif %}>Z-A</option>
+                    <option value="setor" {% if filtros.ordem=="setor" %}selected{% endif %}>Setor</option>
+                    <option value="sistema" {% if filtros.ordem=="sistema" %}selected{% endif %}>Sistema</option>
+                    <option value="check_recente" {% if filtros.ordem=="check_recente" %}selected{% endif %}>Check
+                        recente</option>
+                    <option value="check_antigo" {% if filtros.ordem=="check_antigo" %}selected{% endif %}>Check antigo
+                    </option>
+                </select>
+                {% if rotation.enabled %}
+                <input type="hidden" name="rotacao" value="1">
+                {% endif %}
+            </form>
+
+            <nav class="wallboard-session-actions" aria-label="Ações da sessão">
+                {% if is_admin %}
+                <a class="wall-link wall-navigation-link" href="{{ url_for('dashboard') }}">Voltar</a>
+                {% else %}
+                <a class="wall-link wall-navigation-link" href="{{ url_for('alterar_senha') }}">Senha</a>
+                <a class="wall-link wall-navigation-link" href="{{ url_for('logout') }}">Sair</a>
+                {% endif %}
+            </nav>
+        </div>
+
+        <div class="wallboard-info-row">
+            <div class="wallboard-preference-tools">
+                <form method="post" action="{{ url_for('wallboard_preferencias_salvar') }}">
+                    <input type="hidden" name="categoria" value="{{ filtros.categoria }}">
+                    {% for setor in filtros.setores %}
+                    <input type="hidden" name="setor" value="{{ setor }}">
+                    {% endfor %}
+                    <input type="hidden" name="status" value="{{ filtros.status }}">
+                    <input type="hidden" name="modo" value="{{ modo }}">
+                    <input type="hidden" name="ordem" value="{{ filtros.ordem }}">
+                    {% if rotation.enabled %}<input type="hidden" name="rotacao" value="1">{% endif %}
+                    <button class="wall-preference-button wall-preference-save" type="submit"
+                        title="Salvar os filtros atuais como sua preferência">Salvar preferência</button>
+                </form>
+                {% if wallboard_preferences_saved %}
+                <form method="post" action="{{ url_for('wallboard_preferencias_limpar') }}">
+                    <button class="wall-preference-button wall-preference-reset" type="submit"
+                        title="Remover a preferência pessoal e voltar ao padrão">Usar padrão</button>
+                </form>
+                {% endif %}
+                <span class="wall-preference-state {{ 'is-saved' if wallboard_preferences_saved else '' }}">
+                    {{ wallboard_preference_label }}
+                </span>
+            </div>
+
+            <div class="wallboard-counters" aria-label="Resumo do Wallboard">
+                <span class="refresh-badge" id="refreshBadge" data-seconds="{{ refresh_seconds or 30 }}">Atualização em:
+                    {{ refresh_seconds or 30 }}s</span>
+                {% if rotation.enabled %}
+                <span class="rotation-badge" id="rotationBadge" data-seconds="{{ rotation.seconds }}">Rotação: {{
+                    rotation.seconds }}s</span>
+                {% endif %}
+                <span>Total: <strong id="wall-count-total">{{ counts.total }}</strong></span>
+                <span class="ok">OK: <strong id="wall-count-ok">{{ counts.ok }}</strong></span>
+                <span class="warning">VNC: <strong id="wall-count-warning">{{ counts.warning }}</strong></span>
+                <span class="critical">Offline: <strong id="wall-count-critical">{{ counts.critical }}</strong></span>
+                <span id="clock"></span>
+            </div>
+        </div>
+    </header>
+
+    <div id="wallboardRuntimeNotice" class="wallboard-runtime-notice" hidden role="status" aria-live="polite">
+        <span class="wallboard-runtime-notice-message" data-wallboard-runtime-message></span>
+        <div class="wallboard-runtime-notice-actions">
+            <button type="button" class="wallboard-runtime-action" data-wallboard-pause-current hidden>Pausar esta
+                aba</button>
+            <button type="button" class="wallboard-runtime-action is-primary" data-wallboard-resume hidden>Retomar modo
+                ao vivo</button>
+            <button type="button" class="wallboard-runtime-action" data-wallboard-dismiss hidden>Manter ativa</button>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    {% set notice = namespace(seen=[]) %}
+    <div class="messages wallboard-messages" role="status" aria-live="polite">
+        {% for category, message in messages %}
+        {% if message not in notice.seen %}
+        <div class="message {{ category }}">{{ message }}</div>
+        {% set notice.seen = notice.seen + [message] %}
+        {% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <section id="wallboardGrid"
+        class="wallboard-grid {{ 'wallboard-compact' if modo == 'compacto' else 'wallboard-live' }}"
+        data-mode="{{ modo }}" data-rotation="{{ rotation_seconds }}" data-next-url="{{ rotation.next_url }}"
+        data-refresh="{{ refresh_seconds or 30 }}" data-vnc-max-active="{{ vnc_max_active or 4 }}"
+        data-vnc-load-batch-size="{{ vnc_load_batch_size or 2 }}"
+        data-vnc-load-delay-ms="{{ vnc_load_delay_ms or 500 }}"
+        data-vnc-max-concurrent-loads="{{ vnc_max_concurrent_loads or 2 }}"
+        data-session-heartbeat="{{ wallboard_session_heartbeat_seconds or 20 }}"
+        data-session-timeout="{{ wallboard_session_timeout_seconds or 75 }}"
+        data-hidden-pause-seconds="{{ wallboard_hidden_pause_seconds if wallboard_hidden_pause_seconds is not none else 60 }}"
+        data-hidden-refresh-seconds="{{ wallboard_hidden_refresh_seconds or 180 }}"
+        data-refresh-jitter-ms="{{ wallboard_refresh_jitter_ms if wallboard_refresh_jitter_ms is not none else 3000 }}"
+        data-duplicate-detection="{{ '1' if wallboard_duplicate_detection_enabled else '0' }}"
+        data-user-key="{{ wallboard_user_id }}">
+        {% for pc in computadores %}
+        {% set info = status_info(pc.status, pc.vnc_status, pc.ativo, pc.ping_ativo) %}
+        {% set load_vnc = info.vnc_ready and modo == "vnc" and pc.id in vnc_allowed_pc_ids %}
+        <article class="wall-card {{ info.severity }}" data-id="{{ pc.id }}"
+            data-vnc-ready="{{ '1' if load_vnc else '0' }}" data-vnc-loaded="0" data-vnc-loading="0"
+            data-nome="{{ pc.nome|e }}" data-status-label="{{ info.label|e }}" data-severity="{{ info.severity|e }}"
+            data-categoria="{{ (pc.categoria or 'Produção')|e }}"
+            data-local-label="{{ ('Célula' if (pc.categoria or 'Produção') == 'Produção' else 'Local')|e }}"
+            data-celula="{{ (pc.celula or '-')|e }}" data-host="{{ (pc.host or '-')|e }}"
+            data-target="{{ (target_address(pc) or '-')|e }}" data-so="{{ (pc.sistema_operacional or '-')|e }}"
+            data-porta-vnc="{{ pc.porta_vnc }}">
+            <div class="wall-card-title">
+                <strong>{{ pc.nome }}</strong>
+                <span class="wall-status-text">{{ info.label }}</span>
+                <span class="status-dot"></span>
+            </div>
+            <div class="wall-card-subtitle">
+                {{ pc.setor }}{% if pc.celula %} / {{ "Célula" if (pc.categoria or "Produção") == "Produção" else
+                "Local" }}: {{ pc.celula }}{% endif %} -
+                {{ pc.categoria or "Produção" }} - Acesso: {{ access_mode_label(pc.modo_acesso) }} - Destino: {{
+                target_address(pc) or "-" }}
+            </div>
+            <div class="wall-content">
+                <div class="wall-placeholder {{ info.severity }}">
+                    <h2>{{ pc.nome }}</h2>
+                    <p>{{ 'Aguardando VNC' if load_vnc else info.label }}</p>
+                    <small>{{ pc.categoria or "Produção" }} | Acesso: {{ access_mode_label(pc.modo_acesso) }} | Destino:
+                        {{
+                        target_address(pc) or "-" }} | SO: {{ pc.sistema_operacional or "-" }} | Porta UltraVNC: {{
+                        pc.porta_vnc }}</small>
+                </div>
+            </div>
+        </article>
+        {% else %}
+        <div class="empty wall-empty">
+            {{ access_notice or 'Nenhum computador ativo encontrado para o filtro atual.' }}
+        </div>
+        {% endfor %}
+    </section>
+
+    <script src="{{ url_for('static', filename='js/csrf.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/wallboard.js', v='61.0') }}"></script>
+</body>
+
+</html>

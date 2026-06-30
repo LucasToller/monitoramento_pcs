@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% set title = "Dashboard - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Dashboard</h1>
+        <p>Visão geral dos computadores críticos da produção.</p>
+    </div>
+    {% if is_admin %}
+    <a class="button" href="{{ url_for('computador_novo') }}" data-dashboard-return-link="1">+ Cadastrar computador</a>
+    {% endif %}
+</section>
+
+<section class="summary-grid">
+    <div class="summary-card"><span>Total filtrado</span><strong id="count-total">{{ counts.total }}</strong></div>
+    <div class="summary-card ok"><span>Online / VNC OK</span><strong id="count-ok">{{ counts.ok }}</strong></div>
+    <div class="summary-card warning"><span>VNC falhando</span><strong id="count-warning">{{ counts.warning }}</strong>
+    </div>
+    <div class="summary-card critical"><span>Offline</span><strong id="count-critical">{{ counts.critical }}</strong>
+    </div>
+</section>
+
+<form id="dashboardFilters" class="filters filter-toolbar dashboard-filter-toolbar" method="get">
+    <input id="filterText" class="filter-search" name="q" type="search" value="{{ filtros.q or '' }}"
+        placeholder="Buscar por nome, host, IP, setor, célula, SO, tipo ou responsável...">
+
+    <select id="filterCategoria" class="filter-select" name="categoria">
+        <option value="">Todas as categorias</option>
+        {% for categoria in categorias %}
+        <option value="{{ categoria }}" {% if filtros.categoria==categoria %}selected{% endif %}>{{ categoria }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <select id="filterSetor" class="filter-select" name="setor">
+        <option value="">Todos os setores</option>
+        {% for setor in setores %}
+        <option value="{{ setor }}" {% if filtros.setor==setor %}selected{% endif %}>{{ setor }}</option>
+        {% endfor %}
+    </select>
+
+    <select id="filterStatus" class="filter-select" name="status">
+        <option value="">Todos os status</option>
+        <option value="critical" {% if filtros.status=="critical" %}selected{% endif %}>Offline</option>
+        <option value="warning" {% if filtros.status=="warning" %}selected{% endif %}>Online / VNC indisponível</option>
+        <option value="ok" {% if filtros.status=="ok" %}selected{% endif %}>Online / VNC OK</option>
+        <option value="unknown" {% if filtros.status=="unknown" %}selected{% endif %}>Sem check ainda</option>
+        <option value="disabled" {% if filtros.status=="disabled" %}selected{% endif %}>Desativado</option>
+    </select>
+
+    <select id="filterTipoDispositivo" class="filter-select" name="tipo_dispositivo">
+        <option value="">Todos os tipos</option>
+        {% for item in tipos_dispositivo %}
+        <option value="{{ item }}" {% if filtros.tipo_dispositivo==item %}selected{% endif %}>{{ item }}</option>
+        {% endfor %}
+    </select>
+
+    <select id="filterOrdem" class="filter-select-wide" name="ordem">
+        <option value="problemas" {% if filtros.ordem=="problemas" %}selected{% endif %}>Problemas primeiro</option>
+        <option value="criticos" {% if filtros.ordem=="criticos" %}selected{% endif %}>Críticos primeiro</option>
+        <option value="az" {% if filtros.ordem=="az" %}selected{% endif %}>Ordem alfabética A-Z</option>
+        <option value="za" {% if filtros.ordem=="za" %}selected{% endif %}>Ordem alfabética Z-A</option>
+        <option value="setor" {% if filtros.ordem=="setor" %}selected{% endif %}>Setor</option>
+        <option value="categoria" {% if filtros.ordem=="categoria" %}selected{% endif %}>Categoria</option>
+        <option value="sistema" {% if filtros.ordem=="sistema" %}selected{% endif %}>Sistema operacional</option>
+        <option value="check_recente" {% if filtros.ordem=="check_recente" %}selected{% endif %}>Último check mais
+            recente</option>
+        <option value="check_antigo" {% if filtros.ordem=="check_antigo" %}selected{% endif %}>Último check mais antigo
+        </option>
+    </select>
+
+    <div class="filter-actions">
+        <a class="button ghost" href="{{ url_for('dashboard') }}">Limpar</a>
+        <a id="openWallboardFiltered" class="button secondary"
+            href="{{ url_for('wallboard', q=filtros.q, categoria=filtros.categoria, setor=filtros.setor, status=filtros.status, tipo_dispositivo=filtros.tipo_dispositivo, ordem=filtros.ordem, modo='compacto') }}"
+            target="_blank">Wallboard filtrado</a>
+    </div>
+</form>
+<div id="toastArea" class="toast-area"></div>
+
+<section id="cards" class="cards">
+    {% for pc in computadores %}
+    {% set info = status_info(pc.status, pc.vnc_status, pc.ativo, pc.ping_ativo) %}
+    <article class="pc-card {{ info.severity }}" data-id="{{ pc.id }}" data-status="{{ info.severity }}"
+        data-setor="{{ pc.setor|lower }}"
+        data-search="{{ (pc.nome ~ ' ' ~ (pc.host or '') ~ ' ' ~ pc.setor ~ ' ' ~ (pc.celula or '') ~ ' ' ~ (pc.ip or '') ~ ' ' ~ (pc.sistema_operacional or '') ~ ' ' ~ (pc.tipo_dispositivo or '') ~ ' ' ~ (pc.responsavel or ''))|lower }}">
+        <div class="card-header">
+            <h2>{{ pc.nome }}</h2>
+            <span class="status-pill status-{{ info.severity }} combined-status">{{ info.label }}</span>
+        </div>
+
+        <div class="meta">
+            <div><span>Host/Nome do PC</span><strong>{{ pc.host or "-" }}</strong></div>
+            <div><span>IP</span><strong>{{ pc.ip or "-" }}</strong></div>
+            <div><span>Método de acesso</span><strong>{{ access_mode_label(pc.modo_acesso) }}</strong></div>
+            <div><span>Destino usado</span><strong>{{ target_address(pc) or "-" }}</strong></div>
+            <div><span>Setor</span><strong>{{ pc.setor }}</strong></div>
+            <div><span>Categoria</span><strong>{{ pc.categoria or "Produção" }}</strong></div>
+            <div><span>{{ "Célula" if (pc.categoria or "Produção") == "Produção" else "Local" }}</span><strong>{{
+                    pc.celula or "-" }}</strong></div>
+            <div><span>Sistema</span><strong>{{ pc.sistema_operacional or "-" }}</strong></div>
+            <div><span>Tipo de dispositivo</span><strong>{{ pc.tipo_dispositivo or "Não informado" }}</strong></div>
+            <div><span>Criticidade</span><strong>{{ pc.criticidade or "Normal" }}</strong></div>
+            <div><span>VNC</span><strong class="vnc-status">{{ pc.vnc_status }}</strong></div>
+            <div><span>Último check</span><strong class="ultimo-check">{{ pc.ultimo_check or "-" }}</strong></div>
+            <div><span>Último online</span><strong class="ultimo-online">{{ pc.ultimo_online or "-" }}</strong></div>
+        </div>
+
+        {% if is_admin %}
+        <div class="actions wrap-actions">
+            <a class="button secondary" href="{{ url_for('vnc', pc_id=pc.id) }}" target="_blank">Abrir tela</a>
+            <form class="js-check-form" method="post" action="{{ url_for('computador_testar', pc_id=pc.id) }}"
+                data-api-url="{{ url_for('api_check', pc_id=pc.id) }}">
+                <button class="button ghost" type="submit">Testar agora</button>
+            </form>
+            <a class="button ghost" href="{{ url_for('computador_detalhes', pc_id=pc.id) }}"
+                data-dashboard-return-link="1">Detalhes</a>
+            <a class="button ghost" href="{{ url_for('computador_editar', pc_id=pc.id) }}"
+                data-dashboard-return-link="1">Editar</a>
+        </div>
+        {% endif %}
+    </article>
+    {% else %}
+    <div class="empty">
+        Nenhum computador encontrado para o filtro atual.
+    </div>
+    {% endfor %}
+</section>
+
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

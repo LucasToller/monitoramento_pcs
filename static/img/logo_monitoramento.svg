@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 698 200" role="img" aria-labelledby="title desc">
+  <title id="title">Monitoramento de Computadores</title>
+  <desc id="desc">Ícone de monitor com pulso de atividade e nome do sistema.</desc>
+  <g fill="none" stroke="#7dd3fc" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="18" y="30" width="190" height="120" rx="18"/>
+    <path d="M75 176h76M113 150v26"/>
+    <path d="M43 94h35l18-35 28 72 22-45h37"/>
+  </g>
+  <g fill="#e5f5ff" font-family="Arial, Helvetica, sans-serif">
+    <text x="240" y="88" font-size="45" font-weight="700">Monitoramento</text>
+    <text x="240" y="137" font-size="34">de Computadores</text>
+  </g>
+</svg>

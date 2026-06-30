@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+
+<body class="{{ 'embed-page' if embedded else '' }}">
+    {% if not embedded %}
+    <div class="vnc-top">
+        <strong>{{ pc.nome }}</strong>
+        <span>Acesso remoto</span>
+        <a href="{{ url_for('computadores') }}">Voltar</a>
+    </div>
+    {% endif %}
+    <div class="vnc-placeholder warning">
+        <h2>{{ pc.nome }}</h2>
+        <p>noVNC ainda não instalado no projeto.</p>
+        <p class="small">
+            Baixe o noVNC e copie os arquivos para:
+            <code>static/novnc/</code>
+        </p>
+        <p class="small">
+            Depois disso, esta área carregará a tela remota via navegador.
+        </p>
+    </div>
+</body>
+
+</html>

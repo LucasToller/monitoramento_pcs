@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+
+<body class="{{ 'embed-page' if embedded else '' }}" {% if embedded and capacity_limited|default(false) %}
+    data-vnc-retry-seconds="{{ retry_after_seconds or 10 }}" {% endif %}>
+    {% if not embedded %}
+    <div class="vnc-top">
+        <strong>{{ pc.nome }}</strong>
+        <span>Acesso remoto</span>
+        <a href="{{ url_for('computadores') }}">Voltar</a>
+    </div>
+    {% endif %}
+    <div class="vnc-placeholder {{ 'warning' if capacity_limited|default(false) else 'critical' }}">
+        <h2>{{ pc.nome }}</h2>
+        <p>{{ error_message or "Não foi possível iniciar o proxy Websockify." }}</p>
+        <p class="small">{{ error_detail or "Verifique se o pacote websockify foi instalado e se a porta local está
+            livre." }}</p>
+        {% if embedded and capacity_limited|default(false) %}
+        <p class="small">Nova tentativa automática em {{ retry_after_seconds or 10 }} segundos.</p>
+        {% endif %}
+    </div>
+    {% if embedded and capacity_limited|default(false) %}
+    <script src="{{ url_for('static', filename='js/vnc_error.js', v='65.3.1') }}"></script>
+    {% endif %}
+</body>
+
+</html>

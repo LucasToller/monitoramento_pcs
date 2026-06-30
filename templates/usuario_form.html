@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% set tipo_usuario = usuario.tipo_usuario if usuario and usuario.tipo_usuario else 'sistema' %}
+{% set title = ("Editar usuário" if usuario else "Novo usuário") ~ " - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>{{ "Editar usuário" if usuario else "Novo usuário" }}</h1>
+        <p>Gerencie usuários do sistema e utilizadores de computador vinculados aos PCs cadastrados.</p>
+    </div>
+    <a class="button ghost" href="{{ return_to }}">Voltar</a>
+</section>
+
+<form class="form-card" method="post" id="usuarioForm" data-editing="{{ 1 if usuario else 0 }}">
+    <input type="hidden" name="return_to" value="{{ return_to }}">
+    <div class="form-grid">
+        <label>
+            Usuário/login
+            <input name="username" required value="{{ usuario.username if usuario else '' }}"
+                placeholder="Ex: admin.ti">
+        </label>
+
+        <label>
+            Nome
+            <input name="nome" value="{{ usuario.nome if usuario else '' }}" placeholder="Ex: Administrador TI">
+        </label>
+
+        <label>
+            Tipo de usuário
+            <select name="tipo_usuario" id="tipoUsuarioSelect" required>
+                <option value="sistema" {% if tipo_usuario=='sistema' %}selected{% endif %}>Usuário do sistema</option>
+                <option value="computador" {% if tipo_usuario=='computador' %}selected{% endif %}>Utilizador de
+                    computador</option>
+            </select>
+            <small>
+                Usuário do sistema acessa o sistema e também pode ter computadores vinculados. Utilizador de computador
+                serve apenas para vínculo com PCs.
+            </small>
+        </label>
+
+        <label class="system-user-field">
+            Perfil
+            <select name="perfil" id="perfilUsuarioSelect">
+                {% set perfil_atual = usuario.perfil if usuario else 'visualizador' %}
+                <option value="admin" {% if perfil_atual=='admin' %}selected{% endif %}>admin</option>
+                <option value="visualizador" {% if perfil_atual=='visualizador' %}selected{% endif %}>visualizador
+                </option>
+            </select>
+        </label>
+
+        <label class="computer-user-field">
+            Origem
+            <input name="origem" value="{{ usuario.origem if usuario and usuario.origem else 'Inventário TI' }}"
+                placeholder="Ex: Inventário TI">
+        </label>
+
+        <label class="system-user-field">
+            {{ "Senha temporária / nova senha" if usuario else "Senha inicial" }}
+            <input class="js-password-toggle" name="password" type="password" autocomplete="new-password" {% if not
+                usuario %}required{% endif %}
+                placeholder="{{ 'Preencha apenas para redefinir' if usuario else 'Senha inicial' }}">
+            <small>
+                Em edição, preencher este campo redefine a senha. O administrador deverá confirmar a própria senha
+                abaixo.
+            </small>
+        </label>
+
+        <label class="system-user-field">
+            Senha do administrador
+            <input class="js-password-toggle" name="admin_password" type="password" autocomplete="current-password"
+                placeholder="Obrigatória para redefinir senha de outro usuário">
+            <small>Usada apenas quando uma senha temporária/nova senha for definida pelo administrador.</small>
+        </label>
+
+        <label class="check system-user-field">
+            <input name="force_password_change" id="forcePasswordChangeInput" type="checkbox" {% if not usuario or
+                usuario.force_password_change %}checked{% endif %}>
+            Exigir troca de senha no próximo acesso
+        </label>
+
+        <label class="check">
+            <input name="ativo" type="checkbox" {% if not usuario or usuario.ativo %}checked{% endif %}>
+            Usuário ativo
+        </label>
+    </div>
+
+    <section class="user-link-section viewer-group-field">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Grupos de acesso ao Wallboard</h2>
+                <small>Visualizadores podem participar de um ou mais grupos. As permissões válidas de categoria, setor e
+                    modo serão combinadas.</small>
+            </div>
+        </div>
+
+        {% if grupos_opcoes %}
+        <div class="computer-responsible-options group-sector-options">
+            {% for grupo in grupos_opcoes %}
+            <label class="computer-responsible-option">
+                <input type="checkbox" name="grupos_ids" value="{{ grupo.id }}" {% if grupo.id in grupos_selecionados
+                    %}checked{% endif %}>
+                <span class="computer-responsible-option-content">
+                    <span class="computer-responsible-option-title">
+                        <strong>{{ grupo.nome }}</strong>
+                        <span class="computer-responsible-origin-badge">{{ 'Compacto e ao vivo' if
+                            grupo.modos_permitidos == 'ambos' else ('Ao vivo' if grupo.modos_permitidos == 'vnc' else
+                            'Compacto') }}</span>
+                    </span>
+                    <small>{{ grupo.descricao or 'Sem descrição' }}{% if not grupo.ativo %} · Grupo inativo{% endif
+                        %}</small>
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted-text">Nenhum grupo cadastrado. <a href="{{ url_for('grupo_novo') }}">Criar grupo de acesso</a>.
+        </p>
+        {% endif %}
+        <p class="muted-text">Sem grupo ativo, o visualizador entra no Wallboard, mas não recebe acesso a nenhum
+            computador.</p>
+    </section>
+
+    <section class="user-link-section computer-responsibles-field">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Computadores vinculados</h2>
+                <small>Selecione todos os computadores utilizados por este usuário, independentemente do tipo de
+                    cadastro.</small>
+            </div>
+            <span class="computer-responsible-count" id="userComputerCount">0 selecionados</span>
+        </div>
+
+        {% if computadores_opcoes %}
+        <details class="computer-responsible-picker" id="userComputerPicker">
+            <summary><span id="userComputerSummary">Selecionar computadores cadastrados</span></summary>
+            <div class="computer-responsible-panel">
+                <label class="computer-responsible-search" for="userComputerSearch">
+                    Buscar computador
+                    <input id="userComputerSearch" type="search"
+                        placeholder="Digite nome, host, IP, setor, local ou categoria" autocomplete="off">
+                </label>
+                <div class="computer-responsible-options" id="userComputerOptions">
+                    {% for pc in computadores_opcoes %}
+                    {% set identificacao = pc.host or pc.ip or '-' %}
+                    <label class="computer-responsible-option"
+                        data-search="{{ pc.nome }} {{ pc.host or '' }} {{ pc.ip or '' }} {{ pc.setor or '' }} {{ pc.celula or '' }} {{ pc.categoria or '' }}">
+                        <input type="checkbox" name="computadores_ids" value="{{ pc.id }}"
+                            data-computer-name="{{ pc.nome }}" {% if pc.id in computadores_selecionados %}checked{%
+                            endif %}>
+                        <span class="computer-responsible-option-content">
+                            <span class="computer-responsible-option-title">
+                                <strong>{{ pc.nome }}</strong>
+                                <span class="computer-responsible-origin-badge">{{ pc.categoria or 'Computador'
+                                    }}</span>
+                            </span>
+                            <small>{{ identificacao }}{% if pc.setor %} · {{ pc.setor }}{% endif %}{% if pc.celula %} /
+                                {{ pc.celula }}{% endif %}</small>
+                        </span>
+                    </label>
+                    {% endfor %}
+                </div>
+                <p class="computer-responsible-empty" id="userComputerEmpty" hidden>Nenhum computador corresponde à
+                    busca.</p>
+            </div>
+        </details>
+        <div class="computer-responsible-selected" id="userComputerSelected" aria-live="polite"></div>
+        {% else %}
+        <p class="muted-text computer-responsible-no-users">Nenhum computador cadastrado.</p>
+        {% endif %}
+
+        <label class="computer-responsible-manual">
+            Hosts adicionais / legados
+            <textarea name="computadores_hosts" rows="4"
+                placeholder="Opcional. Um host por linha para computadores ainda não cadastrados.">{% for vinculo in vinculos_usuario %}{% if not vinculo.computador_id %}{{ vinculo.computador_host }}{% if not loop.last %}
+{% endif %}{% endif %}{% endfor %}</textarea>
+            <small>Use somente quando o computador ainda não existir no cadastro.</small>
+        </label>
+    </section>
+
+    <div class="actions">
+        <button class="button" type="submit">Salvar</button>
+        <a class="button ghost" href="{{ return_to }}">Cancelar</a>
+    </div>
+</form>
+
+<script src="{{ url_for('static', filename='js/usuario_form.js') }}"></script>
+{% endblock %}

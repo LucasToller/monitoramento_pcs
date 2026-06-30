@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{% set title = ("Editar regra" if rule else "Incluir regra") ~ " - " ~ app_title %}
+{% set selected_type = request.form.get('tipo_problema', rule.tipo_problema if rule else 'computador_critico_offline')
+%}
+{% set selected_group = request.form.get('grupo_destinatario_id', rule.grupo_destinatario_id if rule else (groups[0].id
+if groups else '')) %}
+{% set selected_criticalities = request.form.getlist('criticidades') if request.method == 'POST' else
+(rule.criticidades_lista if rule else ['Crítica']) %}
+{% set selected_categories = request.form.getlist('categorias') if request.method == 'POST' else (rule.categorias_lista
+if rule else []) %}
+{% set selected_sectors = request.form.getlist('setores') if request.method == 'POST' else (rule.setores_lista if rule
+else []) %}
+{% set selected_days = request.form.getlist('dias_semana') if request.method == 'POST' else (rule.dias_semana_lista if
+rule else [0,1,2,3,4,5,6]) %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>{{ "Editar regra" if rule else "Incluir regra de alerta" }}</h1>
+        <p>Defina o problema, o escopo, o tempo de confirmação e o grupo que receberá as notificações.</p>
+    </div>
+    <a class="button ghost" href="{{ url_for('alertas') }}">Voltar</a>
+</section>
+
+<form method="post" class="form-card alert-rule-form" id="alertRuleForm">
+    <div class="form-grid">
+        <label>Nome da regra
+            <input name="nome" maxlength="120" required
+                value="{{ request.form.get('nome', rule.nome if rule else '') }}"
+                placeholder="Ex: Produção crítica offline">
+            {% if errors.get('nome') %}<small class="field-error">{{ errors.nome }}</small>{% endif %}
+        </label>
+        <label>Tipo de problema
+            <select name="tipo_problema" id="alertProblemType" required>
+                {% for value, info in problem_types.items() %}
+                <option value="{{ value }}" {% if selected_type==value %}selected{% endif %}>{{ info.label }}</option>
+                {% endfor %}
+            </select>
+            {% if errors.get('tipo_problema') %}<small class="field-error">{{ errors.tipo_problema }}</small>{% endif %}
+        </label>
+        <label>Grupo de destinatários
+            <select name="grupo_destinatario_id" required>
+                {% for group in groups %}
+                <option value="{{ group.id }}" {% if selected_group|string==group.id|string %}selected{% endif %}>
+                    {{ group.nome }}{% if not group.ativo %} (inativo){% endif %}
+                </option>
+                {% endfor %}
+            </select>
+            {% if errors.get('grupo_destinatario_id') %}<small class="field-error">{{ errors.grupo_destinatario_id
+                }}</small>{% endif %}
+        </label>
+        <label class="check alert-rule-active-check">
+            <input name="ativo" type="checkbox" {% if request.method=='POST' %}{% if request.form.get('ativo')=='on'
+                %}checked{% endif %}{% elif not rule or rule.ativo %}checked{% endif %}>
+            Regra ativa
+        </label>
+    </div>
+
+    <section class="user-link-section alert-selection-section">
+        <div class="computer-responsibles-heading group-permission-heading">
+            <div>
+                <h2>Criticidades</h2>
+                <small>Sem seleção, a regra considera todas as criticidades.</small>
+            </div>
+            <div class="actions no-margin group-selection-actions">
+                <button class="button ghost" type="button" data-alert-select="criticidades" data-action="all">Marcar
+                    todas</button>
+                <button class="button ghost" type="button" data-alert-select="criticidades"
+                    data-action="none">Limpar</button>
+            </div>
+        </div>
+        <div class="computer-responsible-options alert-option-grid alert-criticality-options" id="alertCriticidades">
+            {% for item in criticalities %}
+            <label class="computer-responsible-option">
+                <input type="checkbox" name="criticidades" value="{{ item }}" {% if item in selected_criticalities
+                    %}checked{% endif %}>
+                <span class="computer-responsible-option-content">
+                    <span class="computer-responsible-option-title"><strong>{{ item }}</strong></span>
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+        <p class="filter-result-note group-selection-count" data-alert-count="criticidades"></p>
+    </section>
+
+    <section class="user-link-section alert-selection-section">
+        <div class="computer-responsibles-heading group-permission-heading">
+            <div>
+                <h2>Categorias</h2>
+                <small>Sem seleção, a regra considera todas as categorias cadastradas.</small>
+            </div>
+            <div class="actions no-margin group-selection-actions">
+                <button class="button ghost" type="button" data-alert-select="categorias" data-action="all">Marcar
+                    todas</button>
+                <button class="button ghost" type="button" data-alert-select="categorias"
+                    data-action="none">Limpar</button>
+            </div>
+        </div>
+        {% if categories %}
+        <div class="computer-responsible-options alert-option-grid alert-category-options" id="alertCategorias">
+            {% for item in categories %}
+            <label class="computer-responsible-option">
+                <input type="checkbox" name="categorias" value="{{ item }}" {% if item in selected_categories
+                    %}checked{% endif %}>
+                <span class="computer-responsible-option-content">
+                    <span class="computer-responsible-option-title"><strong>{{ item }}</strong></span>
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+        <p class="filter-result-note group-selection-count" data-alert-count="categorias"></p>
+        {% else %}
+        <p class="muted-text">Nenhuma categoria encontrada.</p>
+        {% endif %}
+    </section>
+
+    <section class="user-link-section alert-selection-section">
+        <div class="computer-responsibles-heading group-permission-heading">
+            <div>
+                <h2>Setores</h2>
+                <small>Sem seleção, a regra considera todos os setores cadastrados.</small>
+            </div>
+            <div class="actions no-margin group-selection-actions">
+                <button class="button ghost" type="button" data-alert-select="setores" data-action="all">Marcar
+                    todos</button>
+                <button class="button ghost" type="button" data-alert-select="setores"
+                    data-action="none">Limpar</button>
+            </div>
+        </div>
+        {% if sectors %}
+        <div class="computer-responsible-options alert-option-grid alert-sector-options" id="alertSetores">
+            {% for item in sectors %}
+            <label class="computer-responsible-option">
+                <input type="checkbox" name="setores" value="{{ item }}" {% if item in selected_sectors %}checked{%
+                    endif %}>
+                <span class="computer-responsible-option-content">
+                    <span class="computer-responsible-option-title"><strong>{{ item }}</strong></span>
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+        <p class="filter-result-note group-selection-count" data-alert-count="setores"></p>
+        {% else %}
+        <p class="muted-text">Nenhum setor encontrado.</p>
+        {% endif %}
+    </section>
+
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Confirmação e reenvio</h2>
+                <small>O incidente pode ficar em observação antes de virar um alerta confirmado.</small>
+            </div>
+        </div>
+        <div class="form-grid">
+            <label>Quantidade mínima de falhas
+                <input type="number" name="minimo_falhas" min="1" max="10000" required
+                    value="{{ request.form.get('minimo_falhas', rule.minimo_falhas if rule else 3) }}">
+                {% if errors.get('minimo_falhas') %}<small class="field-error">{{ errors.minimo_falhas }}</small>{%
+                endif %}
+            </label>
+            <label>Duração mínima
+                <input type="number" name="duracao_minima_segundos" min="0" max="86400" required
+                    value="{{ request.form.get('duracao_minima_segundos', rule.duracao_minima_segundos if rule else 30) }}">
+                <small>Segundos.</small>
+                {% if errors.get('duracao_minima_segundos') %}<small class="field-error">{{
+                    errors.duracao_minima_segundos }}</small>{% endif %}
+            </label>
+            <label>Janela de observação
+                <input type="number" name="janela_observacao_minutos" min="1" max="1440" required
+                    value="{{ request.form.get('janela_observacao_minutos', rule.janela_observacao_minutos if rule else 5) }}">
+                <small>Minutos de amostras analisadas.</small>
+                {% if errors.get('janela_observacao_minutos') %}<small class="field-error">{{
+                    errors.janela_observacao_minutos }}</small>{% endif %}
+            </label>
+            <label>Intervalo entre reenvios
+                <input type="number" name="intervalo_reenvio_minutos" min="1" max="10080" required
+                    value="{{ request.form.get('intervalo_reenvio_minutos', rule.intervalo_reenvio_minutos if rule else 30) }}">
+                <small>Minutos.</small>
+                {% if errors.get('intervalo_reenvio_minutos') %}<small class="field-error">{{
+                    errors.intervalo_reenvio_minutos }}</small>{% endif %}
+            </label>
+            <label id="alertThresholdField">Limite técnico
+                <input type="number" step="0.1" name="limite_valor"
+                    value="{{ request.form.get('limite_valor', rule.limite_valor if rule and rule.limite_valor is not none else 30) }}">
+                <small id="alertThresholdHelp">Percentual ou milissegundos, conforme o tipo.</small>
+                {% if errors.get('limite_valor') %}<small class="field-error">{{ errors.limite_valor }}</small>{% endif
+                %}
+            </label>
+        </div>
+    </section>
+
+    <section class="user-link-section alert-selection-section">
+        <div class="computer-responsibles-heading group-permission-heading">
+            <div>
+                <h2>Dias permitidos</h2>
+                <small>Fora dos dias selecionados, o incidente continua sendo acompanhado e a notificação é
+                    suprimida.</small>
+            </div>
+            <div class="actions no-margin group-selection-actions">
+                <button class="button ghost" type="button" data-alert-select="dias_semana" data-action="all">Marcar
+                    todos</button>
+                <button class="button ghost" type="button" data-alert-select="dias_semana"
+                    data-action="none">Limpar</button>
+            </div>
+        </div>
+        <div class="computer-responsible-options alert-option-grid alert-weekday-options" id="alertDiasSemana">
+            {% for value, label in weekdays %}
+            <label class="computer-responsible-option">
+                <input type="checkbox" name="dias_semana" value="{{ value }}" {% if value in selected_days or
+                    value|string in selected_days %}checked{% endif %}>
+                <span class="computer-responsible-option-content">
+                    <span class="computer-responsible-option-title"><strong>{{ label }}</strong></span>
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+        <p class="filter-result-note group-selection-count" data-alert-count="dias_semana"></p>
+        {% if errors.get('dias_semana') %}<small class="field-error">{{ errors.dias_semana }}</small>{% endif %}
+    </section>
+
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Horário permitido</h2>
+                <small>Janelas que atravessam a meia-noite também são aceitas.</small>
+            </div>
+        </div>
+        <div class="form-grid">
+            <label>Início
+                <input type="time" name="horario_inicio" required
+                    value="{{ request.form.get('horario_inicio', rule.horario_inicio if rule else '00:00') }}">
+                {% if errors.get('horario_inicio') %}<small class="field-error">{{ errors.horario_inicio }}</small>{%
+                endif %}
+            </label>
+            <label>Fim
+                <input type="time" name="horario_fim" required
+                    value="{{ request.form.get('horario_fim', rule.horario_fim if rule else '23:59') }}">
+                {% if errors.get('horario_fim') %}<small class="field-error">{{ errors.horario_fim }}</small>{% endif %}
+            </label>
+        </div>
+    </section>
+
+    <div class="actions">
+        <button class="button" type="submit">Salvar regra</button>
+        <a class="button ghost" href="{{ url_for('alertas') }}">Cancelar</a>
+    </div>
+</form>
+<script src="{{ url_for('static', filename='js/alerta_regra_form.js') }}?v=70"></script>
+{% endblock %}

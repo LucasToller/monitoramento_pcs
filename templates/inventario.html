@@ -1,0 +1,397 @@
+{% extends "base.html" %}
+{% set title = "Inventário TI - " ~ app_title %}
+
+{% macro status_badge(status) -%}
+{% set labels = {
+'aguardando': 'Aguardando',
+'em_execucao': 'Em execução',
+'cancelamento_solicitado': 'Cancelando',
+'concluida': 'Concluída',
+'parcial': 'Concluída com avisos',
+'falha': 'Falha',
+'cancelada': 'Cancelada',
+'interrompida': 'Interrompida'
+} %}
+{% set css = 'ok' if status == 'concluida' else ('warning' if status in ['aguardando', 'em_execucao',
+'cancelamento_solicitado', 'parcial'] else 'error') %}
+<span class="badge {{ css }}">{{ labels.get(status, status or 'Sem execução') }}</span>
+{%- endmacro %}
+
+{% block content %}
+<section class="page-title inventory-page-title">
+    <div>
+        <h1>Inventário TI</h1>
+        <p>Coleta automática pelo Active Directory e WinRM, seguida da atualização segura dos computadores cadastrados.
+        </p>
+    </div>
+    <div class="actions inventory-page-actions">
+        <a class="button ghost" href="{{ url_for('inventario_aprovacoes') }}">
+            Aprovações{% if approval_summary.pendente %} ({{ approval_summary.pendente }}){% endif %}
+        </a>
+        <a class="button ghost" href="{{ url_for('inventario_saude') }}">
+            Saúde técnica{% if health_summary_data.aberta %} ({{ health_summary_data.aberta }}){% endif %}
+        </a>
+        <a class="button ghost" href="{{ url_for('computadores_importar') }}">Importação manual</a>
+        <form method="post" action="{{ url_for('inventario_executar') }}">
+            <button class="button" type="submit" {% if active_execution or not environment.ok %}disabled{% endif %}>
+                Executar coleta agora
+            </button>
+        </form>
+    </div>
+</section>
+
+<div class="summary-grid inventory-summary-grid">
+    <article class="summary-card {{ 'ok' if settings.ativo else 'warning' }}">
+        <span>Coleta automática</span>
+        <strong>{{ 'Ativa' if settings.ativo else 'Desativada' }}</strong>
+    </article>
+    <article class="summary-card">
+        <span>Próxima execução</span>
+        <strong class="inventory-summary-text">{{ next_run }}</strong>
+    </article>
+    <article class="summary-card {{ 'ok' if environment.ok else 'warning' }}">
+        <span>Integração do coletor</span>
+        <strong>{{ 'Pronta' if environment.ok else 'Configuração pendente' }}</strong>
+    </article>
+    <article class="summary-card {{ 'warning' if active_execution else '' }}">
+        <span>Estado atual</span>
+        <strong class="inventory-summary-text">
+            {% if active_execution %}{{ status_badge(active_execution.status) }}{% else %}Nenhuma coleta em andamento{%
+            endif %}
+        </strong>
+    </article>
+    <article class="summary-card {{ 'warning' if approval_summary.pendente else 'ok' }}">
+        <span>Aprovações pendentes</span>
+        <strong>{{ approval_summary.pendente }}</strong>
+    </article>
+    <article class="summary-card {{ 'warning' if health_summary_data.aberta else 'ok' }}">
+        <span>Ocorrências de saúde abertas</span>
+        <strong>{{ health_summary_data.aberta }}</strong>
+    </article>
+</div>
+
+<section class="detail-card inventory-environment-card">
+    <div>
+        <h2>Coletor integrado</h2>
+        <p>{{ environment.message }}</p>
+        <dl class="inventory-path-list">
+            <div>
+                <dt>Projeto</dt>
+                <dd>{{ environment.project_dir or 'Não configurado' }}</dd>
+            </div>
+            <div>
+                <dt>Python</dt>
+                <dd>{{ environment.python_executable }}</dd>
+            </div>
+        </dl>
+    </div>
+    <span class="badge {{ 'ok' if environment.ok else 'warning' }}">{{ 'Disponível' if environment.ok else 'Verificar
+        arquivos' }}</span>
+</section>
+
+{% set live_successes = active_execution.coleta_sucessos if active_execution else 0 %}
+{% set live_failures = active_execution.coleta_falhas if active_execution else 0 %}
+{% set live_completed = live_successes + live_failures %}
+{% set live_total = active_execution.total_alvos if active_execution else 0 %}
+<section class="detail-card inventory-running-card{% if not active_execution %} inventory-live-hidden{% endif %}"
+    id="inventoryLiveStatus" data-status-url="{{ url_for('inventario_status') }}"
+    data-signature="{% if executions %}{{ executions[0].id }}:{{ executions[0].status }}:{{ executions[0].finalizado_em or '' }}{% else %}empty{% endif %}"
+    data-active-id="{{ active_execution.id if active_execution else '' }}">
+    <div class="inventory-live-main">
+        <div class="inventory-live-heading">
+            <div>
+                <h2>Coleta em andamento</h2>
+                <p id="inventoryLiveMessage">{{ active_execution.mensagem if active_execution else 'Aguardando uma nova
+                    execução.' }}</p>
+            </div>
+            <form method="post"
+                action="{% if active_execution %}{{ url_for('inventario_cancelar', execution_id=active_execution.id) }}{% else %}#{% endif %}">
+                <button class="button danger" id="inventoryCancelButton" type="submit" {% if not active_execution or
+                    active_execution.status=='cancelamento_solicitado' %}disabled{% endif %}>
+                    {{ 'Cancelamento solicitado' if active_execution and active_execution.status ==
+                    'cancelamento_solicitado' else 'Cancelar coleta' }}
+                </button>
+            </form>
+        </div>
+
+        <div class="inventory-inline-stats">
+            <span id="inventoryLiveExecution">Execução #{{ active_execution.id if active_execution else '—' }}</span>
+            <span id="inventoryLiveOrigin">Origem: {{ 'Agendada' if active_execution and active_execution.origem ==
+                'agendada' else 'Manual' }}</span>
+            <span id="inventoryLiveStarted">Início: {{ (active_execution.iniciado_em or active_execution.solicitado_em)
+                if active_execution else '—' }}</span>
+        </div>
+
+        <div class="inventory-progress-summary">
+            <div>
+                <strong id="inventoryProgressText">{{ live_completed }}/{{ live_total }} computadores</strong>
+                <span id="inventoryProgressPercent">{{ '%.1f'|format((live_completed * 100 / live_total) if live_total
+                    else 0) }}%</span>
+            </div>
+            <div class="inventory-progress-track" aria-label="Progresso da coleta">
+                <span id="inventoryProgressBar"
+                    style="width: {{ (live_completed * 100 / live_total) if live_total else 0 }}%"></span>
+            </div>
+            <div class="inventory-live-counters">
+                <span class="ok-text"><strong id="inventorySuccessCount">{{ live_successes }}</strong> sucesso(s)</span>
+                <span class="warning-text"><strong id="inventoryFailureCount">{{ live_failures }}</strong>
+                    falha(s)</span>
+                <span><strong id="inventoryPendingCount">{{ [live_total - live_completed, 0]|max }}</strong>
+                    pendente(s)</span>
+            </div>
+        </div>
+
+        <div class="inventory-live-table-wrap">
+            <table class="inventory-live-table">
+                <thead>
+                    <tr>
+                        <th>Computador</th>
+                        <th>Status</th>
+                        <th>Detalhes</th>
+                    </tr>
+                </thead>
+                <tbody id="inventoryLiveItems">
+                    {% for item in active_items %}
+                    <tr data-status="{{ item.status }}">
+                        <td>{{ item.computador }}</td>
+                        <td><span class="inventory-item-status {{ item.status }}">{{
+                                {'pendente':'Pendente','em_execucao':'Coletando','concluido':'Concluído','falha':'Falha'}.get(item.status,
+                                item.status) }}</span></td>
+                        <td>{{ item.mensagem or item.categoria or 'Aguardando coleta.' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr class="inventory-live-empty">
+                        <td colspan="3">Preparando a lista de computadores...</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<form class="form-card inventory-settings-form" id="inventorySettingsForm" method="post"
+    action="{{ url_for('inventario_configuracao_salvar') }}">
+    <div class="inventory-section-heading">
+        <div>
+            <h2>Agendamento</h2>
+            <p>Ative apenas os horários necessários. É possível manter um, dois, três ou adicionar mais horários.</p>
+        </div>
+        <label class="check inventory-toggle">
+            <input type="checkbox" name="ativo" {% if settings.ativo %}checked{% endif %}>
+            Ativar coleta automática
+        </label>
+    </div>
+
+    <input type="hidden" name="horarios_json" id="inventorySchedulesJson"
+        value='{{ settings.horarios|tojson|forceescape }}'>
+    <div class="inventory-schedule-list" id="inventoryScheduleList">
+        {% for schedule in settings.horarios %}
+        <div class="inventory-schedule-row">
+            <label class="check inventory-schedule-enabled">
+                <input type="checkbox" class="inventory-schedule-active" {% if schedule.ativo %}checked{% endif %}>
+                Ativo
+            </label>
+            <label class="inventory-time-control">
+                <span class="inventory-schedule-label">Horário {{ loop.index }}</span>
+                <input type="time" class="inventory-schedule-time" value="{{ schedule.hora }}" required>
+            </label>
+            <button class="button ghost inventory-schedule-remove" type="button"
+                title="Remover horário">Remover</button>
+        </div>
+        {% endfor %}
+    </div>
+    <button class="button ghost inventory-add-schedule" id="inventoryAddSchedule" type="button">Adicionar
+        horário</button>
+
+    <h3 class="form-section-title">Dias de execução</h3>
+    <div class="inventory-weekdays">
+        {% for day_value, day_label in settings.weekdays %}
+        <label class="check">
+            <input type="checkbox" name="dias_semana" value="{{ day_value }}" {% if day_value in
+                settings.dias_selecionados %}checked{% endif %}>
+            {{ day_label }}
+        </label>
+        {% endfor %}
+    </div>
+
+    <div class="inventory-section-heading inventory-policy-heading">
+        <div>
+            <h2>Política de atualização e aprovação</h2>
+            <p>Dados técnicos selecionados são atualizados automaticamente. Nome, responsável e vínculos são
+                enviados para aprovação da TI antes de qualquer alteração administrativa.</p>
+        </div>
+    </div>
+
+    <div class="form-grid inventory-options-grid">
+        <label class="check">
+            <input type="checkbox" name="create_new" {% if settings.create_new %}checked{% endif %}>
+            Criar computadores novos
+        </label>
+        <label class="check">
+            <input type="checkbox" name="update_ip" {% if settings.update_ip %}checked{% endif %}>
+            Atualizar IP quando mudar
+        </label>
+        <label class="check">
+            <input type="checkbox" name="update_sistema" {% if settings.update_sistema %}checked{% endif %}>
+            Atualizar sistema operacional
+        </label>
+        <label class="check">
+            <input type="checkbox" name="update_tecnicos" {% if settings.update_tecnicos %}checked{% endif %}>
+            Atualizar dados técnicos
+        </label>
+        <label class="check">
+            <input type="checkbox" name="somente_ip_valido" {% if settings.somente_ip_valido %}checked{% endif %}>
+            Exigir IP válido
+        </label>
+        <label class="check inventory-sensitive-option">
+            <input type="checkbox" name="update_nome" {% if settings.update_nome %}checked{% endif %}>
+            Gerar proposta quando o nome de exibição mudar
+        </label>
+        <label class="check inventory-sensitive-option">
+            <input type="checkbox" name="update_responsavel" {% if settings.update_responsavel %}checked{% endif %}>
+            Gerar proposta quando o responsável mudar
+        </label>
+        <label class="check inventory-sensitive-option">
+            <input type="checkbox" name="import_users" {% if settings.import_users %}checked{% endif %}>
+            Ao aprovar responsável, atualizar também o vínculo de usuário
+        </label>
+    </div>
+
+    <div class="security-note inventory-policy-note">
+        As opções destacadas não aplicam alterações diretamente. Cada diferença fica registrada em
+        <strong>Aprovações do Inventário</strong>, com valor atual, valor proposto, origem e auditoria da decisão.
+    </div>
+
+    <h3 class="form-section-title">Padrões para computadores novos</h3>
+    <div class="form-grid">
+        <label>
+            Setor padrão
+            <input name="default_setor" value="{{ settings.default_setor }}" maxlength="60" required>
+        </label>
+        <label>
+            Célula/Local padrão
+            <input name="default_celula" value="{{ settings.default_celula }}" maxlength="80" placeholder="Opcional">
+        </label>
+        <label>
+            Criticidade padrão
+            <select name="default_criticidade">
+                {% for item in ['Baixa', 'Normal', 'Alta', 'Crítica'] %}
+                <option value="{{ item }}" {% if settings.default_criticidade==item %}selected{% endif %}>{{ item }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Porta UltraVNC padrão
+            <input name="default_porta" type="number" value="{{ settings.default_porta }}" min="1" max="65535" required>
+        </label>
+        <label class="check">
+            <input type="checkbox" name="default_ativo" {% if settings.default_ativo %}checked{% endif %}>
+            Criar novos computadores como ativos
+        </label>
+    </div>
+
+    <div class="actions">
+        <button class="button" type="submit">Salvar configuração</button>
+    </div>
+</form>
+
+<section class="detail-card inventory-history-card">
+    <form method="post" action="{{ url_for('inventario_historico_excluir') }}" id="inventoryHistoryForm">
+        <div class="inventory-section-heading inventory-history-heading">
+            <div>
+                <h2>Histórico de execuções</h2>
+                <p>Resultados da coleta externa, atualização técnica, propostas administrativas e saúde do inventário.
+                </p>
+            </div>
+            <div class="inventory-history-actions">
+                <span class="badge">Últimas {{ executions|length }}</span>
+                <button class="button ghost danger-outline" type="submit" name="escopo" value="selecionados"
+                    id="inventoryDeleteSelected" disabled>Excluir selecionados</button>
+                <button class="button danger" type="submit" name="escopo" value="todos" data-confirm-all="1">Limpar
+                    histórico</button>
+            </div>
+        </div>
+
+        <div class="security-note inventory-history-note">
+            Execuções em andamento não podem ser excluídas. A limpeza remove somente os registros do histórico e seus
+            itens de acompanhamento; planilhas, TXTs e logs gerados pelo coletor permanecem preservados.
+        </div>
+
+        <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th class="table-select-column">
+                            <input type="checkbox" id="inventoryHistorySelectAll"
+                                aria-label="Selecionar todas as execuções finalizadas">
+                        </th>
+                        <th>Execução</th>
+                        <th>Origem</th>
+                        <th>Status</th>
+                        <th>Solicitada</th>
+                        <th>Duração</th>
+                        <th>Coleta</th>
+                        <th>Importação</th>
+                        <th>Detalhes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in executions %}
+                    {% set is_active_history = item.status in ['aguardando', 'em_execucao', 'cancelamento_solicitado']
+                    %}
+                    <tr>
+                        <td class="table-select-column">
+                            <input type="checkbox" name="execucao_id" value="{{ item.id }}"
+                                class="inventory-history-checkbox" {% if is_active_history %}disabled{% endif %}
+                                aria-label="Selecionar execução {{ item.id }}">
+                        </td>
+                        <td>#{{ item.id }}</td>
+                        <td>{{ 'Agendada' if item.origem == 'agendada' else 'Manual' }}</td>
+                        <td>{{ status_badge(item.status) }}</td>
+                        <td>
+                            {{ item.solicitado_em }}
+                            <small class="table-subtext">{{ item.solicitado_por_username or 'Sistema' }}</small>
+                        </td>
+                        <td>{% if item.duracao_segundos is not none %}{{ '%.1f'|format(item.duracao_segundos) }} s{%
+                            else
+                            %}—{% endif %}</td>
+                        <td>
+                            {{ item.coleta_sucessos }}/{{ item.total_alvos }} sucesso(s)
+                            {% if item.coleta_falhas %}<small class="table-subtext warning-text">{{ item.coleta_falhas
+                                }}
+                                falha(s)</small>{% endif %}
+                        </td>
+                        <td>
+                            {{ item.novos }} novo(s) · {{ item.atualizados }} atualizado(s)
+                            <small class="table-subtext">{{ item.sem_alteracao }} sem alteração · {{ item.ignorados }}
+                                ignorado(s)</small>
+                            {% if item.propostas_criadas or item.ocorrencias_saude_abertas %}
+                            <small class="table-subtext">{{ item.propostas_criadas }} proposta(s) ·
+                                {{ item.ocorrencias_saude_abertas }} ocorrência(s) nova(s)</small>
+                            {% endif %}
+                        </td>
+                        <td class="inventory-history-detail">
+                            <span>{{ item.mensagem or 'Sem detalhes.' }}</span>
+                            {% if item.erro %}<details>
+                                <summary>Ver erro</summary>
+                                <pre>{{ item.erro }}</pre>
+                            </details>{% endif %}
+                            {% if item.planilha_path %}<small class="table-subtext">Planilha: {{ item.planilha_path
+                                }}</small>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9">Nenhuma coleta executada até o momento.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+</section>
+
+<script src="{{ url_for('static', filename='js/inventario.js') }}"></script>
+{% endblock %}

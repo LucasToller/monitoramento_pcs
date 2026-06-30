@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% set title = ("Editar grupo de destinatários" if group else "Novo grupo de destinatários") ~ " - " ~ app_title %}
+{% set current_name = request.form.get('nome', group.nome if group else '') %}
+{% set current_description = request.form.get('descricao', group.descricao if group and group.descricao else '') %}
+{% set current_to = request.form.get('emails_para', group.emails_para_lista|join('; ') if group else '') %}
+{% set current_cc = request.form.get('emails_cc', group.emails_cc_lista|join('; ') if group else '') %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>{{ "Editar grupo de destinatários" if group else "Novo grupo de destinatários" }}</h1>
+        <p>Defina os destinatários de e-mail e se as regras deste grupo também publicarão no Microsoft Teams.</p>
+    </div>
+    <a class="button ghost" href="{{ url_for('alertas') }}">Voltar</a>
+</section>
+
+<form class="form-card alert-recipient-group-form" method="post">
+    <div class="form-grid">
+        <label>
+            Nome do grupo
+            <input name="nome" maxlength="80" required value="{{ current_name }}" placeholder="Ex: TI e Infraestrutura">
+            {% if errors.get('nome') %}<small class="field-error">{{ errors.nome }}</small>{% endif %}
+        </label>
+
+        <label>
+            Descrição
+            <input name="descricao" maxlength="500" value="{{ current_description }}"
+                placeholder="Ex: Equipe responsável pelo monitoramento">
+            {% if errors.get('descricao') %}<small class="field-error">{{ errors.descricao }}</small>{% endif %}
+        </label>
+
+        <label class="check">
+            <input name="ativo" type="checkbox" {% if request.method=='POST' %}{% if request.form.get('ativo')=='on'
+                %}checked{% endif %}{% elif not group or group.ativo %}checked{% endif %}>
+            Grupo ativo
+        </label>
+        <label class="check">
+            <input name="teams_ativo" type="checkbox" {% if request.method=='POST' %}{% if
+                request.form.get('teams_ativo')=='on' %}checked{% endif %}{% elif not group or group.teams_ativo
+                %}checked{% endif %}>
+            Publicar também no Microsoft Teams
+        </label>
+    </div>
+
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Destinatários principais</h2>
+                <small>Os endereços em Para recebem diretamente alertas, reenvios e recuperações.</small>
+            </div>
+        </div>
+        <label>
+            E-mails em Para
+            <textarea name="emails_para" rows="4"
+                placeholder="usuario1@empresa.com; usuario2@empresa.com">{{ current_to }}</textarea>
+            <small>O grupo pode ficar sem endereço enquanto o canal estiver sendo preparado.</small>
+            {% if errors.get('emails_para') %}<small class="field-error">{{ errors.emails_para }}</small>{% endif %}
+        </label>
+    </section>
+
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Cópias</h2>
+                <small>Endereços em Cc recebem cópia da mesma notificação.</small>
+            </div>
+        </div>
+        <label>
+            E-mails em Cc
+            <textarea name="emails_cc" rows="4"
+                placeholder="gestor@empresa.com; suporte@empresa.com">{{ current_cc }}</textarea>
+            {% if errors.get('emails_cc') %}<small class="field-error">{{ errors.emails_cc }}</small>{% endif %}
+        </label>
+    </section>
+
+    <div class="actions">
+        <button class="button" type="submit">Salvar grupo</button>
+        <a class="button ghost" href="{{ url_for('alertas') }}">Cancelar</a>
+    </div>
+</form>
+{% endblock %}

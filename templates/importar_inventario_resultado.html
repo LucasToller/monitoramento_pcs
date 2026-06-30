@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% set title = "Resultado da Importação - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Resultado da Importação</h1>
+        <p>A aplicação foi concluída. Baixe o relatório antes que ele expire.</p>
+    </div>
+    <a class="button ghost" href="{{ url_for('computadores') }}">Voltar aos computadores</a>
+</section>
+
+<section class="summary-grid import-summary">
+    <div class="summary-card ok"><span>Computadores criados</span><strong>{{ result.novos }}</strong></div>
+    <div class="summary-card warning"><span>Atualizados</span><strong>{{ result.atualizados }}</strong></div>
+    <div class="summary-card"><span>Sem alteração</span><strong>{{ result.sem_alteracao }}</strong></div>
+    <div class="summary-card critical"><span>Ignorados</span><strong>{{ result.ignorados }}</strong></div>
+    <div class="summary-card critical"><span>Falhas ao aplicar</span><strong>{{ result.falhas }}</strong></div>
+    <div class="summary-card ok"><span>Usuários criados</span><strong>{{ result.usuarios_criados }}</strong></div>
+    <div class="summary-card warning"><span>Usuários atualizados</span><strong>{{ result.usuarios_atualizados
+            }}</strong></div>
+    <div class="summary-card"><span>Usuários preservados</span><strong>{{ result.usuarios_preservados }}</strong></div>
+    <div class="summary-card ok"><span>Vínculos criados</span><strong>{{ result.vinculos_criados }}</strong></div>
+    <div class="summary-card warning"><span>Vínculos atualizados</span><strong>{{ result.vinculos_atualizados
+            }}</strong></div>
+</section>
+
+<div class="security-note">
+    O relatório fica temporariamente na pasta protegida de importações e expira automaticamente. Ele pode conter nomes,
+    Hosts e endereços IP internos e não deve ser enviado ao GitHub.
+</div>
+
+{% if result.saude_tecnica_erro %}
+<div class="security-note warning">
+    A importação foi aplicada, mas a avaliação complementar de saúde técnica não pôde ser concluída: {{
+    result.saude_tecnica_erro }}
+</div>
+{% endif %}
+
+<div class="actions import-result-actions">
+    <a class="button" href="{{ url_for('computadores_importar_relatorio', token=report_token, fmt='csv') }}">Baixar
+        relatório CSV</a>
+    <a class="button secondary"
+        href="{{ url_for('computadores_importar_relatorio', token=report_token, fmt='json') }}">Baixar relatório
+        JSON</a>
+    <a class="button ghost" href="{{ url_for('computadores_importar') }}">Nova importação</a>
+</div>
+
+<div class="table-wrap import-preview-table">
+    <table>
+        <thead>
+            <tr>
+                <th>Linha Excel</th>
+                <th>Host</th>
+                <th>IP</th>
+                <th>Planejado</th>
+                <th>Resultado</th>
+                <th>Descrição</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in result.row_results %}
+            <tr>
+                <td>{{ row.excel_row }}</td>
+                <td>{{ row.host or '-' }}</td>
+                <td>{{ row.ip or '-' }}</td>
+                <td>{{ row.planned_action.replace('_', ' ') }}</td>
+                <td>
+                    <span
+                        class="status-pill status-{{ 'ok' if row.status in ['criado', 'atualizado'] else 'critical' if row.status in ['não aplicado', 'ignorado'] else 'unknown' }}">
+                        {{ row.status }}
+                    </span>
+                </td>
+                <td>
+                    {{ row.message }}
+                    {% if row.warnings %}
+                    <ul class="import-warning-list">
+                        {% for warning in row.warnings %}<li>{{ warning }}</li>{% endfor %}
+                    </ul>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="6">Nenhuma linha foi processada.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

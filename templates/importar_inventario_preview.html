@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% set title = "Prévia da Importação - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Prévia da Importação</h1>
+        <p>Revise cada linha, os conflitos e os campos preservados antes de confirmar.</p>
+    </div>
+    <a class="button ghost" href="{{ url_for('computadores_importar') }}">Cancelar</a>
+</section>
+
+<section class="summary-grid import-summary">
+    <div class="summary-card"><span>Linhas lidas</span><strong>{{ plan.summary.total_linhas }}</strong></div>
+    <div class="summary-card ok"><span>Computadores novos</span><strong>{{ plan.summary.novos }}</strong></div>
+    <div class="summary-card warning"><span>Atualizações</span><strong>{{ plan.summary.atualizar }}</strong></div>
+    <div class="summary-card"><span>Sem alteração</span><strong>{{ plan.summary.sem_alteracao }}</strong></div>
+    <div class="summary-card critical"><span>Ignorados</span><strong>{{ plan.summary.ignorados }}</strong></div>
+    <div class="summary-card critical"><span>Conflitos</span><strong>{{ plan.summary.conflitos }}</strong></div>
+    <div class="summary-card warning"><span>Duplicados</span><strong>{{ plan.summary.duplicados }}</strong></div>
+    <div class="summary-card warning"><span>Linhas com avisos</span><strong>{{ plan.summary.linhas_com_avisos
+            }}</strong></div>
+    <div class="summary-card ok"><span>Usuários novos</span><strong>{{ plan.summary.usuarios_criar }}</strong></div>
+    <div class="summary-card warning"><span>Usuários atualizados</span><strong>{{ plan.summary.usuarios_atualizar
+            }}</strong></div>
+</section>
+
+<div class="security-note">
+    A confirmação aplicará somente as opções escolhidas. Valores vazios da planilha não substituem dados já preenchidos,
+    e linhas duplicadas ou conflitantes permanecem ignoradas até que a planilha seja corrigida.
+</div>
+
+<div class="filter-bar import-preview-filters">
+    <input id="importPreviewSearch" type="search" placeholder="Buscar por linha, Host, IP, usuário ou motivo...">
+    <select id="importPreviewAction" aria-label="Filtrar ação da importação">
+        <option value="">Todas as ações</option>
+        <option value="novo">Novos</option>
+        <option value="atualizar">Atualizações</option>
+        <option value="sem_alteracao">Sem alteração</option>
+        <option value="ignorado">Ignorados</option>
+        <option value="duplicado">Duplicados</option>
+        <option value="conflito">Conflitos</option>
+    </select>
+    <span class="muted-text"><strong id="importPreviewVisibleCount">{{ plan.rows|length }}</strong> linha(s)
+        exibida(s)</span>
+</div>
+
+<form method="post" action="{{ url_for('computadores_importar_confirmar') }}"
+    class="actions no-margin import-confirm-actions">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button class="button" type="submit" onclick="return confirm('Confirmar importação e atualizar a base?')">
+        Confirmar importação
+    </button>
+    <a class="button ghost" href="{{ url_for('computadores_importar') }}">Voltar</a>
+</form>
+
+<div class="table-wrap import-preview-table">
+    <table>
+        <thead>
+            <tr>
+                <th>Linha Excel</th>
+                <th>Ação</th>
+                <th>Correspondência</th>
+                <th>Host</th>
+                <th>IP</th>
+                <th>Usuário</th>
+                <th>Alterações, avisos e conflitos</th>
+            </tr>
+        </thead>
+        <tbody id="importPreviewBody">
+            {% for row in plan.rows %}
+            {% set searchable = [row.excel_row, row.acao, row.match_by or '', row.host or '', row.ip or '',
+            row.data.usuario_nome_completo or '', row.data.usuario_logado or '', row.motivo or '', (row.warnings or
+            [])|join(' ')]|join(' ') %}
+            <tr data-import-row data-action="{{ row.acao }}" data-search="{{ searchable|lower }}">
+                <td>{{ row.excel_row }}</td>
+                <td>
+                    <span
+                        class="status-pill status-{{ 'ok' if row.acao == 'novo' else 'warning' if row.acao in ['atualizar', 'duplicado'] else 'critical' if row.acao in ['ignorado', 'conflito'] else 'unknown' }}">
+                        {{ row.acao.replace('_', ' ') }}
+                    </span>
+                </td>
+                <td>{{ row.match_by or '-' }}</td>
+                <td>{{ row.host or '-' }}</td>
+                <td>{{ row.ip or '-' }}</td>
+                <td>
+                    {{ row.data.usuario_nome_completo or row.data.usuario_logado or '-' }}
+                    {% if row.usuario_acao %}<br><small>{{ row.usuario_acao.replace('_', ' ') }}</small>{% endif %}
+                </td>
+                <td>
+                    {% if row.motivo %}
+                    <p class="import-error-message"><strong>{{ row.motivo }}</strong></p>
+                    {% endif %}
+                    {% if row.warnings %}
+                    <ul class="import-warning-list">
+                        {% for warning in row.warnings %}<li>{{ warning }}</li>{% endfor %}
+                    </ul>
+                    {% endif %}
+                    {% if row.changes %}
+                    <ul class="import-change-list">
+                        {% for change in row.changes[:10] %}
+                        <li><strong>{{ change.field }}</strong>: “{{ change.old or '-' }}” → “{{ change.new or '-' }}”
+                        </li>
+                        {% endfor %}
+                        {% if row.changes|length > 10 %}<li>+ {{ row.changes|length - 10 }} outras alterações</li>{%
+                        endif %}
+                    </ul>
+                    {% elif not row.motivo and not row.warnings %}
+                    Sem alteração de computador.
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            <tr id="importPreviewEmpty" hidden>
+                <td colspan="7">Nenhuma linha corresponde aos filtros da prévia.</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<script src="{{ url_for('static', filename='js/importar_inventario_preview.js') }}"></script>
+{% endblock %}

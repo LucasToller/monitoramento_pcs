@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Monitoramento de Computadores</title>
+  <rect width="256" height="256" rx="48" fill="#0f172a"/>
+  <g fill="none" stroke="#7dd3fc" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="32" y="48" width="192" height="128" rx="18"/>
+    <path d="M78 208h100M128 176v32"/>
+    <path d="M54 112h37l17-34 27 68 23-45h44"/>
+  </g>
+</svg>

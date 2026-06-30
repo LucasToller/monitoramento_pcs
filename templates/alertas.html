@@ -1,0 +1,532 @@
+{% extends "base.html" %}
+{% set title = "Alertas - " ~ app_title %}
+
+{% block content %}
+<section class="page-title alerts-page-title">
+    <div>
+        <h1>Motor central de alertas</h1>
+        <p>Regras, deduplicação, recuperação, reenvios, horários permitidos e silenciamentos em uma única estrutura.</p>
+    </div>
+    <div class="actions no-margin">
+        <form method="post" action="{{ url_for('alertas_executar_motor') }}">
+            <button class="button ghost" type="submit">Executar motor agora</button>
+        </form>
+        <a class="button ghost" href="{{ url_for('alerta_email_configuracao') }}">Configurar e-mail</a>
+        <a class="button ghost" href="{{ url_for('alerta_teams_configuracao') }}">Configurar Teams</a>
+        <a class="button" href="{{ url_for('alerta_regra_nova') }}">Incluir regra</a>
+    </div>
+</section>
+
+<div class="alert-channel-grid">
+    <section
+        class="detail-card alert-channel-card {% if email_channel.ready %}is-ready{% elif email_channel.config.enabled %}is-warning{% endif %}">
+        <div class="alert-channel-card-main">
+            <div>
+                <span
+                    class="badge {% if email_channel.ready %}ok{% elif email_channel.config.enabled %}warning{% else %}disabled{% endif %}">
+                    {{ 'SMTP pronto' if email_channel.ready else ('SMTP incompleto' if email_channel.config.enabled else
+                    'SMTP desativado') }}
+                </span>
+                <h2>Canal de alertas por e-mail</h2>
+                <p>
+                    {% if email_channel.ready %}
+                    Envio ativo por {{ email_channel.config.host }}:{{ email_channel.config.port }} usando {{
+                    email_channel.config.security|upper }}.
+                    {% elif email_channel.config.enabled %}
+                    O canal está marcado como ativo, mas faltam dados obrigatórios ou a senha do usuário SMTP.
+                    {% else %}
+                    O motor continua registrando incidentes internamente. Ative o SMTP para enviar abertura, reenvio e
+                    recuperação.
+                    {% endif %}
+                </p>
+            </div>
+            <div class="alert-channel-metrics">
+                <div><span>Destinatários ativos</span><strong>{{ email_channel.recipient_count }}</strong></div>
+                <div><span>Fila pendente</span><strong>{{ email_channel.pending }}</strong></div>
+                <div><span>Origem da configuração</span><strong>{{ email_channel.config.source }}</strong></div>
+            </div>
+        </div>
+        <div class="actions no-margin alert-channel-actions">
+            <a class="button" href="{{ url_for('alerta_email_configuracao') }}">Configurar e testar SMTP</a>
+            {% if email_channel.pending %}
+            <form method="post" action="{{ url_for('alerta_email_processar_fila') }}">
+                <button class="button ghost" type="submit">Processar fila</button>
+            </form>
+            {% endif %}
+        </div>
+    </section>
+
+    <section
+        class="detail-card alert-channel-card {% if teams_channel.ready %}is-ready{% elif teams_channel.config.enabled %}is-warning{% endif %}">
+        <div class="alert-channel-card-main">
+            <div>
+                <span
+                    class="badge {% if teams_channel.ready %}ok{% elif teams_channel.config.enabled %}warning{% else %}disabled{% endif %}">
+                    {{ 'Teams pronto' if teams_channel.ready else ('Teams incompleto' if teams_channel.config.enabled
+                    else
+                    'Teams desativado') }}
+                </span>
+                <h2>Canal Microsoft Teams</h2>
+                <p>
+                    {% if teams_channel.ready %}
+                    Publicação ativa em {{ teams_channel.config.destination_name }} por Workflow/webhook HTTPS.
+                    {% elif teams_channel.config.enabled %}
+                    O canal está ativo, mas a URL <code>TEAMS_WEBHOOK_URL</code> ainda não foi configurada ou não é
+                    válida.
+                    {% else %}
+                    Ative o canal para publicar abertura, reenvio e recuperação no Teams usando as mesmas regras.
+                    {% endif %}
+                </p>
+            </div>
+            <div class="alert-channel-metrics">
+                <div><span>Grupos habilitados</span><strong>{{ teams_channel.active_groups }}</strong></div>
+                <div>
+                    <span>Fila pendente</span>
+                    <strong>{{ teams_channel.pending }}</strong>
+                    {% if teams_channel.pending %}
+                    <small>{{ teams_channel.ready_now }} pronta(s) · {{ teams_channel.scheduled }} agendada(s)</small>
+                    {% endif %}
+                </div>
+                <div>
+                    <span>Transporte</span>
+                    <strong>{{ 'PowerShell / Windows' if teams_channel.transport == 'powershell' else 'Python'
+                        }}</strong>
+                    <small>{{ teams_channel.proxy_mode }}</small>
+                </div>
+            </div>
+        </div>
+        <div class="actions no-margin alert-channel-actions">
+            <a class="button" href="{{ url_for('alerta_teams_configuracao') }}">Configurar e testar Teams</a>
+            {% if teams_channel.pending %}
+            <form method="post" action="{{ url_for('alerta_teams_processar_fila') }}">
+                <button class="button ghost" type="submit">Forçar processamento</button>
+            </form>
+            {% endif %}
+        </div>
+    </section>
+</div>
+
+<div class="summary-grid alerts-summary-grid">
+    <article class="summary-card"><span>Regras ativas</span><strong>{{ summary.active_rules }}</strong></article>
+    <article class="summary-card critical"><span>Alertas ativos</span><strong>{{ summary.active_incidents }}</strong>
+    </article>
+    <article class="summary-card warning"><span>Em observação</span><strong>{{ summary.observing_incidents }}</strong>
+    </article>
+    <article class="summary-card"><span>Silenciamentos ativos</span><strong>{{ summary.active_silences }}</strong>
+    </article>
+    <article class="summary-card ok"><span>Registros em 24h</span><strong>{{ summary.notifications_24h }}</strong>
+    </article>
+</div>
+
+<section class="detail-card alerts-section">
+    <div class="section-heading alert-groups-heading">
+        <div>
+            <h2>Regras de alerta</h2>
+            <p class="muted-text">Filtros vazios significam todos os valores. A exclusão remove incidentes e
+                silenciamentos vinculados, mantendo o histórico das notificações para auditoria.</p>
+        </div>
+        <a class="button" href="{{ url_for('alerta_regra_nova') }}">Incluir regra</a>
+    </div>
+    <div class="table-scroll">
+        <table class="alerts-rules-table">
+            <colgroup>
+                <col class="alerts-rule-col-name">
+                <col class="alerts-rule-col-scope">
+                <col class="alerts-rule-col-confirmation">
+                <col class="alerts-rule-col-schedule">
+                <col class="alerts-rule-col-group">
+                <col class="alerts-rule-col-test">
+                <col class="alerts-rule-col-actions">
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>Regra</th>
+                    <th>Escopo</th>
+                    <th>Confirmação</th>
+                    <th>Horário</th>
+                    <th>Grupo</th>
+                    <th>Último teste</th>
+                    <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rule in rules %}
+                <tr>
+                    <td>
+                        <strong>{{ rule.nome }}</strong><br>
+                        <span class="badge {% if rule.ativo %}ok{% else %}disabled{% endif %}">{{ "Ativa" if rule.ativo
+                            else "Desativada" }}</span>
+                        <small class="table-note">{{ rule.tipo_label }}</small>
+                    </td>
+                    <td>
+                        <small>
+                            Criticidade: {{ rule.criticidades_lista|join(', ') if rule.criticidades_lista else 'Todas'
+                            }}<br>
+                            Categoria: {{ rule.categorias_lista|join(', ') if rule.categorias_lista else 'Todas' }}<br>
+                            Setor: {{ rule.setores_lista|join(', ') if rule.setores_lista else 'Todos' }}
+                        </small>
+                    </td>
+                    <td>
+                        <small>
+                            {{ rule.minimo_falhas }} falha(s)<br>
+                            {{ rule.duracao_minima_segundos }}s de duração<br>
+                            Janela: {{ rule.janela_observacao_minutos }} min
+                            {% if rule.usa_limite %}<br>Limite: {{ rule.limite_valor }} {{ rule.tipo_unidade }}{% endif
+                            %}
+                        </small>
+                    </td>
+                    <td><small>{{ rule.horario_inicio }}–{{ rule.horario_fim }}<br>Reenvio: {{
+                            rule.intervalo_reenvio_minutos }} min</small></td>
+                    <td>
+                        {{ rule.grupo_destinatario_nome }}
+                        {% if not rule.grupo_destinatario_ativo %}<br><span class="badge warning">Grupo inativo</span>{%
+                        endif %}
+                    </td>
+                    <td>
+                        {% if rule.ultima_execucao_teste %}
+                        <small>{{ rule.ultima_execucao_teste }}</small><br>
+                        <span
+                            class="badge {% if rule.ultimo_teste_status == 'sucesso' %}ok{% else %}warning{% endif %}">{{
+                            rule.ultimo_teste_status }}</span>
+                        {% else %}<span class="subtle">Não testada</span>{% endif %}
+                    </td>
+                    <td>
+                        <div class="table-actions alert-rule-actions">
+                            <a class="button ghost small-button"
+                                href="{{ url_for('alerta_regra_editar', rule_id=rule.id) }}">Editar</a>
+                            <form method="post" action="{{ url_for('alerta_regra_testar', rule_id=rule.id) }}">
+                                <button class="button ghost small-button" type="submit">Testar</button>
+                            </form>
+                            <form method="post" action="{{ url_for('alerta_regra_alternar', rule_id=rule.id) }}">
+                                <button class="button ghost small-button {% if rule.ativo %}danger{% endif %}"
+                                    type="submit">{{ "Desativar" if rule.ativo else "Ativar" }}</button>
+                            </form>
+                            <form method="post" action="{{ url_for('alerta_regra_excluir', rule_id=rule.id) }}"
+                                onsubmit="return confirm('Excluir definitivamente a regra {{ rule.nome|e }}? Incidentes e silenciamentos vinculados também serão removidos.');">
+                                <button class="button ghost danger small-button" type="submit">Excluir</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7">Nenhuma regra cadastrada.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+
+
+<section class="detail-card alerts-section">
+    <div class="section-heading alert-groups-heading">
+        <div>
+            <h2>Grupos de destinatários</h2>
+            <p class="muted-text">Cada regra aponta para um grupo. O grupo define os destinatários de e-mail e se a
+                mesma notificação será publicada no Teams.</p>
+        </div>
+        <a class="button" href="{{ url_for('alerta_grupo_novo') }}">Novo grupo</a>
+    </div>
+    <div class="table-scroll">
+        <table class="alert-groups-table">
+            <thead>
+                <tr>
+                    <th>Grupo</th>
+                    <th>Destinatários</th>
+                    <th>Teams</th>
+                    <th>Regras</th>
+                    <th>Estado</th>
+                    <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for group in groups %}
+                <tr>
+                    <td><strong>{{ group.nome }}</strong><br><small>{{ group.descricao or '-' }}</small></td>
+                    <td>
+                        <small>
+                            Para: {{ group.emails_para_lista|join(', ') if group.emails_para_lista else 'Nenhum' }}<br>
+                            Cc: {{ group.emails_cc_lista|join(', ') if group.emails_cc_lista else 'Nenhum' }}
+                        </small>
+                        {% if not group.quantidade_emails %}<br><span class="badge warning">Sem e-mail</span>{% endif %}
+                    </td>
+                    <td><span class="badge {% if group.teams_ativo %}ok{% else %}disabled{% endif %}">{{ 'Habilitado' if
+                            group.teams_ativo else 'Desativado' }}</span></td>
+                    <td>{{ group.quantidade_regras }}</td>
+                    <td><span class="badge {% if group.ativo %}ok{% else %}disabled{% endif %}">{{ "Ativo" if
+                            group.ativo else "Inativo" }}</span></td>
+                    <td>
+                        <div class="table-actions alert-group-actions">
+                            <a class="button ghost small-button"
+                                href="{{ url_for('alerta_grupo_editar', group_id=group.id) }}">Editar</a>
+                            <form method="post" action="{{ url_for('alerta_grupo_alternar', group_id=group.id) }}">
+                                <button class="button ghost small-button {% if group.ativo %}danger{% endif %}"
+                                    type="submit">{{ "Desativar" if group.ativo else "Ativar" }}</button>
+                            </form>
+                            <form method="post" action="{{ url_for('alerta_grupo_excluir', group_id=group.id) }}"
+                                onsubmit="return confirm('Excluir definitivamente o grupo {{ group.nome|e }}? O grupo só poderá ser excluído se não possuir regras vinculadas.');">
+                                <button class="button danger small-button" type="submit">Excluir</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}<tr>
+                    <td colspan="6">Nenhum grupo cadastrado.</td>
+                </tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+
+<section class="detail-card alerts-section">
+    <div class="section-heading">
+        <div>
+            <h2>Silenciamento temporário</h2>
+            <p class="muted-text">Sem escopo selecionado, o silenciamento vale globalmente.</p>
+        </div>
+    </div>
+    <form method="post" action="{{ url_for('alerta_silenciamento_criar') }}"
+        class="alert-panel-form alert-silence-form">
+        <div class="form-grid alert-silence-grid">
+            <label>Nome<input name="nome" maxlength="120" required placeholder="Ex: Manutenção elétrica"></label>
+            <label>Motivo<input name="motivo" maxlength="500" required placeholder="Motivo do silenciamento"></label>
+            <label>Início<input type="datetime-local" name="inicio_em" required></label>
+            <label>Fim<input type="datetime-local" name="fim_em" required></label>
+            <label>Regra<select name="regra_id">
+                    <option value="">Todas</option>{% for rule in rules %}<option value="{{ rule.id }}">{{ rule.nome }}
+                    </option>{% endfor %}
+                </select></label>
+            <label>Computador<select name="computador_id">
+                    <option value="">Todos</option>{% for computer in computers %}<option value="{{ computer.id }}">{{
+                        computer.nome }}</option>{% endfor %}
+                </select></label>
+            <label>Categoria<select name="categoria">
+                    <option value="">Todas</option>{% for category in categories %}<option>{{ category }}</option>{%
+                    endfor %}
+                </select></label>
+            <label>Setor<select name="setor">
+                    <option value="">Todos</option>{% for sector in sectors %}<option>{{ sector }}</option>{% endfor %}
+                </select></label>
+        </div>
+        <div class="actions"><button class="button" type="submit">Programar silenciamento</button></div>
+    </form>
+    <div class="table-scroll compact-table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>Janela</th>
+                    <th>Escopo</th>
+                    <th>Motivo</th>
+                    <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for silence in silences %}
+                <tr>
+                    <td><strong>{{ silence.nome }}</strong><br><small>{{ silence.inicio_em }} até {{ silence.fim_em
+                            }}</small><br><span class="badge {{ silence.estado_classe }}">{{
+                            silence.estado_exibicao }}</span></td>
+                    <td><small>{{ silence.regra_nome or 'Todas as regras' }}<br>{{ silence.computador_nome or 'Todos os
+                            computadores' }}<br>{{ silence.categoria or 'Todas as categorias' }} · {{ silence.setor or
+                            'Todos os setores' }}</small></td>
+                    <td>{{ silence.motivo }}</td>
+                    <td>
+                        <div class="table-actions alert-silence-actions">
+                            {% if silence.pode_editar %}
+                            <a class="button ghost small-button"
+                                href="{{ url_for('alerta_silenciamento_editar', silence_id=silence.id) }}">Editar</a>
+                            <form method="post"
+                                action="{{ url_for('alerta_silenciamento_encerrar', silence_id=silence.id) }}"
+                                onsubmit="return confirm('Encerrar o silenciamento {{ silence.nome|e }} agora?');">
+                                <button class="button ghost danger small-button" type="submit">Encerrar</button>
+                            </form>
+                            {% endif %}
+                            <form method="post"
+                                action="{{ url_for('alerta_silenciamento_excluir', silence_id=silence.id) }}"
+                                onsubmit="return confirm('Excluir definitivamente o silenciamento {{ silence.nome|e }}?{% if silence.ativo %} Os alertas voltarão a seguir as regras normais imediatamente.{% endif %}');">
+                                <button class="button danger small-button" type="submit">Excluir</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}<tr>
+                    <td colspan="4">Nenhum silenciamento cadastrado.</td>
+                </tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="detail-card alerts-section">
+    <div class="section-heading">
+        <div>
+            <h2>Incidentes</h2>
+            <p class="muted-text">Estados ativos e em observação são protegidos. A limpeza manual remove somente
+                incidentes recuperados ou encerrados.</p>
+        </div>
+    </div>
+
+    <div class="events-management-bar alerts-management-bar">
+        <div>
+            <strong id="selectedIncidentsCount">0 selecionados</strong>
+            <span class="muted-text">{{ summary.deletable_incidents }} removível(is) de {{
+                summary.resolved_incidents }} resolvido(s).</span>
+            <span class="muted-text">Retenção automática: {{ summary.history_retention_days }} dias.</span>
+        </div>
+        <div class="actions wrap-actions no-margin">
+            <a class="button ghost" href="{{ url_for('configuracoes') }}">Ajustar retenção</a>
+            <button class="button ghost js-delete-alert-incidents" type="button" data-delete-mode="selecionados">Excluir
+                selecionados</button>
+            <button class="button danger js-delete-alert-incidents" type="button" data-delete-mode="resolvidos">Limpar
+                resolvidos</button>
+        </div>
+    </div>
+
+    <form id="alertIncidentDeleteForm" method="post" action="{{ url_for('alerta_incidentes_limpar') }}">
+        <input type="hidden" name="modo" id="alertIncidentDeleteMode">
+        <input type="hidden" name="confirmacao" id="alertIncidentDeleteConfirmation">
+    </form>
+
+    <div class="table-scroll">
+        <table class="alerts-incidents-table">
+            <thead>
+                <tr>
+                    <th class="alert-select-column"><input id="selectAllResolvedIncidents" type="checkbox"
+                            aria-label="Selecionar todos os incidentes resolvidos exibidos"></th>
+                    <th>Estado</th>
+                    <th>Computador</th>
+                    <th>Regra</th>
+                    <th>Detecção</th>
+                    <th>Falhas/valor</th>
+                    <th>Resumo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for incident in incidents %}
+                <tr>
+                    <td class="alert-select-column">
+                        {% if incident.estado in ['recuperado', 'encerrado'] and not
+                        incident.possui_notificacao_pendente %}
+                        <input class="alert-incident-checkbox" type="checkbox" name="incident_ids"
+                            value="{{ incident.id }}" form="alertIncidentDeleteForm"
+                            aria-label="Selecionar incidente {{ incident.id }}">
+                        {% else %}
+                        <input type="checkbox" disabled
+                            title="Incidentes ativos, em observação ou com notificação pendente são protegidos">
+                        {% endif %}
+                    </td>
+                    <td><span
+                            class="badge {% if incident.estado == 'ativo' %}critical{% elif incident.estado == 'observando' %}warning{% elif incident.estado == 'recuperado' %}ok{% else %}disabled{% endif %}">{{
+                            incident.estado }}</span></td>
+                    <td><strong>{{ incident.computador_nome }}</strong><br><small>{{ incident.categoria or '-' }} · {{
+                            incident.setor or '-' }} · {{ incident.criticidade or '-' }}</small></td>
+                    <td>{{ incident.regra_nome }}<br><small>{{ incident.grupo_nome }}</small></td>
+                    <td><small>Primeira: {{ incident.primeira_deteccao_em }}<br>Confirmado: {{ incident.confirmado_em or
+                            '-' }}<br>Recuperado: {{ incident.recuperado_em or '-' }}</small></td>
+                    <td><small>{{ incident.quantidade_falhas }} falha(s)<br>Atual: {{ incident.valor_atual if
+                            incident.valor_atual is not none else '-' }}<br>Limite: {{ incident.valor_limite if
+                            incident.valor_limite is not none else '-' }}</small></td>
+                    <td class="alert-table-message">{{ incident.resumo }}</td>
+                </tr>
+                {% else %}<tr>
+                    <td colspan="7">Nenhum incidente registrado.</td>
+                </tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="detail-card alerts-section">
+    <div class="section-heading">
+        <div>
+            <h2>Histórico de notificações e testes</h2>
+            <p class="muted-text">O canal “motor” registra a decisão interna. Os canais “email” e “teams” mostram fila,
+                envio, falha ou supressão.</p>
+        </div>
+    </div>
+
+    <div class="events-management-bar alerts-management-bar">
+        <div>
+            <strong id="selectedNotificationsCount">0 selecionados</strong>
+            <span class="muted-text">{{ summary.finalized_notifications }} finalizado(s) de {{
+                summary.notifications_total }} registro(s).</span>
+            <span class="muted-text">A fila pendente nunca é removida pela limpeza manual ou automática.</span>
+        </div>
+        <div class="actions wrap-actions no-margin">
+            <button class="button ghost js-delete-alert-notifications" type="button"
+                data-delete-mode="selecionados">Excluir selecionados</button>
+            <button class="button danger js-delete-alert-notifications" type="button"
+                data-delete-mode="finalizadas">Limpar histórico</button>
+        </div>
+    </div>
+
+    <form id="alertNotificationDeleteForm" method="post" action="{{ url_for('alerta_notificacoes_limpar') }}">
+        <input type="hidden" name="modo" id="alertNotificationDeleteMode">
+        <input type="hidden" name="confirmacao" id="alertNotificationDeleteConfirmation">
+    </form>
+
+    <div class="table-scroll">
+        <table class="alert-notifications-table">
+            <thead>
+                <tr>
+                    <th class="alert-select-column"><input id="selectAllFinalizedNotifications" type="checkbox"
+                            aria-label="Selecionar todos os registros finalizados exibidos"></th>
+                    <th>Data</th>
+                    <th>Evento</th>
+                    <th>Canal</th>
+                    <th>Status</th>
+                    <th>Regra/Computador</th>
+                    <th>Destinatários</th>
+                    <th>Mensagem</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for notification in notifications %}
+                <tr>
+                    <td class="alert-select-column">
+                        {% if notification.status != 'pendente' %}
+                        <input class="alert-notification-checkbox" type="checkbox" name="notification_ids"
+                            value="{{ notification.id }}" form="alertNotificationDeleteForm"
+                            aria-label="Selecionar notificação {{ notification.id }}">
+                        {% else %}
+                        <input type="checkbox" disabled title="Notificações pendentes da fila são protegidas">
+                        {% endif %}
+                    </td>
+                    <td>{{ notification.criado_em }}</td>
+                    <td>{{ notification.tipo_evento }}</td>
+                    <td>{{ notification.canal }} · tentativa {{ notification.tentativa_numero }}</td>
+                    <td>
+                        <span
+                            class="badge {% if notification.status in ['sucesso', 'registrado', 'enviado'] %}ok{% elif notification.status in ['suprimido', 'pendente'] %}warning{% elif notification.status == 'falha' %}critical{% else %}disabled{% endif %}">{{
+                            notification.status }}</span>
+                        {% if notification.erro %}<br><small>{{ notification.erro }}</small>{% endif %}
+                        {% if notification.status == 'pendente' and notification.proxima_tentativa_em %}
+                        <br><small>Nova tentativa: {{ notification.proxima_tentativa_em }}</small>
+                        {% endif %}
+                        {% if notification.duracao_ms is not none %}<br><small>{{ notification.duracao_ms }}
+                            ms</small>{% endif %}
+                    </td>
+                    <td>{{ notification.regra_nome or '-' }}<br><small>{{ notification.computador_nome or
+                            notification.grupo_nome or '-' }}</small></td>
+                    <td><small>
+                            {% if notification.canal == 'teams' %}
+                            Destino: {{ notification.destinatarios_para_lista|join(', ') or '—' }}
+                            {% else %}
+                            Para: {{ notification.destinatarios_para_lista|join(', ') or '—' }}<br>Cc: {{
+                            notification.destinatarios_cc_lista|join(', ') or '—' }}
+                            {% endif %}
+                        </small></td>
+                    <td class="alert-table-message">{{ notification.mensagem }}</td>
+                </tr>
+                {% else %}<tr>
+                    <td colspan="8">Nenhuma notificação registrada.</td>
+                </tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+<script src="{{ url_for('static', filename='js/alertas.js') }}"></script>
+{% endblock %}

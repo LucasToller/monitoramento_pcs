@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% set title = "Eventos - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Eventos</h1>
+        <p>Auditoria das mudanças de status, acessos VNC e ações administrativas registradas no SQLite.</p>
+    </div>
+    <details class="export-menu compact-export-menu" id="eventExportMenu">
+        <summary class="button ghost">Exportar</summary>
+        <form class="export-panel export-panel-compact" id="eventExportForm" method="get">
+            <strong>Exportar eventos filtrados</strong>
+            <span>O XLSX é gerado sem tabelas incompatíveis e o PDF repete os títulos em todas as páginas.</span>
+            <input type="hidden" name="q" value="{{ filtros_eventos.q }}">
+            <input type="hidden" name="categoria" value="{{ filtros_eventos.categoria }}">
+            <input type="hidden" name="setor" value="{{ filtros_eventos.setor }}">
+            <input type="hidden" name="status" value="{{ filtros_eventos.status }}">
+            <input type="hidden" name="tipo" value="{{ filtros_eventos.tipo }}">
+            <input type="hidden" name="data_inicio" value="{{ filtros_eventos.data_inicio }}">
+            <input type="hidden" name="data_fim" value="{{ filtros_eventos.data_fim }}">
+            <input type="hidden" name="ordem" value="{{ filtros_eventos.ordem }}">
+            <div class="actions no-margin">
+                <button class="button ghost" type="submit"
+                    formaction="{{ url_for('eventos_exportar', fmt='csv') }}">CSV</button>
+                <button class="button ghost" type="submit"
+                    formaction="{{ url_for('eventos_exportar', fmt='xlsx') }}">XLSX</button>
+                <button class="button" type="submit"
+                    formaction="{{ url_for('eventos_exportar', fmt='pdf') }}">PDF</button>
+            </div>
+        </form>
+    </details>
+</section>
+
+<section class="summary-grid events-summary-grid">
+    <div class="summary-card"><span>Eventos filtrados</span><strong>{{ kpis.total }}</strong></div>
+    <div class="summary-card critical"><span>Mudanças de status</span><strong>{{ kpis.status_changes }}</strong></div>
+    <div class="summary-card warning"><span>Eventos VNC</span><strong>{{ kpis.vnc_events }}</strong></div>
+    <div class="summary-card ok"><span>Ações administrativas</span><strong>{{ kpis.admin_actions }}</strong></div>
+</section>
+
+<form id="eventFilters" class="filters filter-toolbar events-filter-toolbar" method="get">
+    <input id="filterText" class="filter-search" name="q" type="search" value="{{ filtros_eventos.q }}"
+        placeholder="Buscar por computador, usuário, tipo, descrição, setor, local ou SO...">
+
+    <select id="filterCategoria" class="filter-select" name="categoria">
+        <option value="">Todas as categorias</option>
+        {% for categoria in categorias %}
+        <option value="{{ categoria }}" {% if filtros_eventos.categoria==categoria %}selected{% endif %}>{{ categoria }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <select id="filterSetor" class="filter-select" name="setor">
+        <option value="">Todos os setores</option>
+        {% for setor in setores %}
+        <option value="{{ setor }}" {% if filtros_eventos.setor==setor %}selected{% endif %}>{{ setor }}</option>
+        {% endfor %}
+    </select>
+
+    <select id="filterStatus" class="filter-select" name="status">
+        <option value="">Todos os status atuais</option>
+        <option value="critical" {% if filtros_eventos.status=='critical' %}selected{% endif %}>Offline</option>
+        <option value="warning" {% if filtros_eventos.status=='warning' %}selected{% endif %}>Online / VNC indisponível
+        </option>
+        <option value="ok" {% if filtros_eventos.status=='ok' %}selected{% endif %}>Online / VNC OK</option>
+        <option value="unknown" {% if filtros_eventos.status=='unknown' %}selected{% endif %}>Sem check ainda</option>
+        <option value="disabled" {% if filtros_eventos.status=='disabled' %}selected{% endif %}>Desativado</option>
+    </select>
+
+    <select id="filterTipoEvento" class="filter-select" name="tipo">
+        <option value="">Todos os tipos de evento</option>
+        {% for tipo in tipos_evento %}
+        <option value="{{ tipo }}" {% if filtros_eventos.tipo==tipo %}selected{% endif %}>{{ tipo }}</option>
+        {% endfor %}
+    </select>
+
+    <label class="event-date-filter">
+        <span>De</span>
+        <input id="filterDataInicio" name="data_inicio" type="date" value="{{ filtros_eventos.data_inicio }}">
+    </label>
+
+    <label class="event-date-filter">
+        <span>Até</span>
+        <input id="filterDataFim" name="data_fim" type="date" value="{{ filtros_eventos.data_fim }}">
+    </label>
+
+    <select id="filterOrdem" class="filter-select-wide" name="ordem">
+        <option value="recente" {% if filtros_eventos.ordem=='recente' %}selected{% endif %}>Eventos mais recentes
+        </option>
+        <option value="antigo" {% if filtros_eventos.ordem=='antigo' %}selected{% endif %}>Eventos mais antigos</option>
+        <option value="computador" {% if filtros_eventos.ordem=='computador' %}selected{% endif %}>Computador A-Z
+        </option>
+        <option value="setor" {% if filtros_eventos.ordem=='setor' %}selected{% endif %}>Setor</option>
+        <option value="tipo" {% if filtros_eventos.ordem=='tipo' %}selected{% endif %}>Tipo de evento</option>
+        <option value="status" {% if filtros_eventos.ordem=='status' %}selected{% endif %}>Status atual do PC</option>
+    </select>
+
+    <div class="filter-actions">
+        <a class="button ghost" href="{{ url_for('eventos') }}">Limpar</a>
+    </div>
+</form>
+
+<div class="events-management-bar">
+    <div>
+        <strong id="selectedEventsCount">0 selecionados</strong>
+        <span class="muted-text">A tabela exibe até 1000 registros por vez.</span>
+        {% if kpis.total > kpis.loaded %}
+        <span class="muted-text">Há {{ kpis.total - kpis.loaded }} evento(s) adicionais correspondentes aos
+            filtros.</span>
+        {% endif %}
+    </div>
+    <div class="actions wrap-actions no-margin">
+        <button class="button ghost js-delete-events" type="button" data-delete-mode="selecionados">Excluir
+            selecionados</button>
+        <button class="button ghost js-delete-events" type="button" data-delete-mode="filtrados">Excluir
+            filtrados</button>
+        <button class="button danger js-delete-events" type="button" data-delete-mode="todos">Excluir todos</button>
+    </div>
+</div>
+
+<form id="eventDeleteForm" method="post" action="{{ url_for('eventos_excluir') }}">
+    <input type="hidden" name="modo" id="eventDeleteMode">
+    <input type="hidden" name="confirmacao" id="eventDeleteConfirmation">
+    <input type="hidden" name="return_to" value="{{ return_to }}">
+    <input type="hidden" name="q" value="{{ filtros_eventos.q }}">
+    <input type="hidden" name="categoria" value="{{ filtros_eventos.categoria }}">
+    <input type="hidden" name="setor" value="{{ filtros_eventos.setor }}">
+    <input type="hidden" name="status" value="{{ filtros_eventos.status }}">
+    <input type="hidden" name="tipo" value="{{ filtros_eventos.tipo }}">
+    <input type="hidden" name="data_inicio" value="{{ filtros_eventos.data_inicio }}">
+    <input type="hidden" name="data_fim" value="{{ filtros_eventos.data_fim }}">
+    <input type="hidden" name="ordem" value="{{ filtros_eventos.ordem }}">
+</form>
+
+<div class="security-note events-log-note">
+    Esta tela gerencia os eventos estruturados do banco SQLite. Os arquivos técnicos em <code>logs/</code> permanecem
+    separados e continuam protegidos pela rotação e retenção configuradas no servidor.
+</div>
+
+<div class="table-wrap">
+    <table id="eventosTable">
+        <thead>
+            <tr>
+                <th class="event-select-column"><input id="selectAllEvents" type="checkbox"
+                        aria-label="Selecionar todos os eventos exibidos"></th>
+                <th>Data/Hora</th>
+                <th>Computador</th>
+                <th>Categoria</th>
+                <th>Setor</th>
+                <th>Célula/Local</th>
+                <th>Status atual</th>
+                <th>Usuário</th>
+                <th>Tipo</th>
+                <th>Anterior</th>
+                <th>Novo</th>
+                <th>Descrição</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for ev in eventos %}
+            {% set pc_ativo = ev.pc_ativo if ev.pc_ativo is not none else 1 %}
+            {% set pc_ping_ativo = ev.pc_ping_ativo if ev.pc_ping_ativo is not none else 1 %}
+            {% set info = status_info(ev.pc_status or '', ev.pc_vnc_status or '', pc_ativo, pc_ping_ativo) %}
+            {% set categoria = ev.pc_categoria or '-' %}
+            {% set setor = ev.pc_setor or '-' %}
+            <tr>
+                <td class="event-select-column">
+                    <input class="event-row-checkbox" type="checkbox" name="event_ids" value="{{ ev.id }}"
+                        form="eventDeleteForm" aria-label="Selecionar evento {{ ev.id }}">
+                </td>
+                <td>{{ ev.criado_em }}</td>
+                <td>{{ ev.computador_nome or '-' }}</td>
+                <td>{{ categoria }}</td>
+                <td>{{ setor }}</td>
+                <td>{{ ev.pc_celula or '-' }}</td>
+                <td><span class="status-pill status-{{ info.severity }}">{{ info.label }}</span></td>
+                <td>{{ ev.usuario_username or 'sistema' }}</td>
+                <td>{{ ev.tipo }}</td>
+                <td>{{ ev.status_anterior or '-' }}</td>
+                <td>{{ ev.status_novo or '-' }}</td>
+                <td class="event-description">{{ ev.descricao }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="12">Nenhum evento encontrado para os filtros informados.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script src="{{ url_for('static', filename='js/eventos.js') }}"></script>
+{% endblock %}

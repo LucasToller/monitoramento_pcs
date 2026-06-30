@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% set title = "Grupos de acesso - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Grupos de acesso</h1>
+        <p>Defina categorias, setores e modos visíveis no Wallboard para os usuários visualizadores.</p>
+    </div>
+    <a class="button" href="{{ url_for('grupo_novo') }}" data-group-return-link="1">+ Novo grupo</a>
+</section>
+
+<section class="summary-grid users-summary">
+    <div class="summary-card"><span>Total filtrado</span><strong id="gruposResumoTotal">{{ resumo.total }}</strong>
+    </div>
+    <div class="summary-card ok"><span>Grupos ativos</span><strong id="gruposResumoAtivos">{{ resumo.ativos }}</strong>
+    </div>
+    <div class="summary-card warning"><span>Com modo ao vivo</span><strong id="gruposResumoVnc">{{ resumo.com_vnc
+            }}</strong></div>
+    <div class="summary-card"><span>Vínculos exibidos</span><strong id="gruposResumoVinculos">{{ resumo.vinculos
+            }}</strong></div>
+</section>
+
+<div class="filters filter-toolbar groups-filter-toolbar" id="gruposFilters">
+    <input class="filter-search" id="gruposSearch" type="search"
+        placeholder="Buscar por grupo, descrição, setor ou visualizador...">
+
+    <select class="filter-select" id="gruposStatus">
+        <option value="">Todos os status</option>
+        <option value="1">Ativos</option>
+        <option value="0">Inativos</option>
+    </select>
+
+    <select class="filter-select" id="gruposCategoria">
+        <option value="">Todas as categorias</option>
+        {% for categoria in categorias_filtro %}<option value="{{ categoria|lower }}">{{ categoria }}</option>{% endfor
+        %}
+    </select>
+
+    <select class="filter-select" id="gruposSetor">
+        <option value="">Todos os setores</option>
+        {% for setor in setores_filtro %}<option value="{{ setor|lower }}">{{ setor }}</option>{% endfor %}
+    </select>
+
+    <select class="filter-select" id="gruposModo">
+        <option value="">Todos os modos</option>
+        <option value="compacto">Somente compacto</option>
+        <option value="vnc">Somente ao vivo</option>
+        <option value="ambos">Compacto e ao vivo</option>
+    </select>
+
+    <select class="filter-select" id="gruposVinculo">
+        <option value="">Todos os vínculos</option>
+        <option value="com">Com visualizadores</option>
+        <option value="sem">Sem visualizadores</option>
+    </select>
+
+    <div class="filter-actions">
+        <button class="button ghost" type="button" id="gruposLimpar">Limpar</button>
+    </div>
+</div>
+
+<p class="filter-result-note" id="gruposResultado">Exibindo <strong>{{ grupos|length }}</strong> grupo(s).</p>
+
+<div class="table-wrap table-wrap-sticky-scroll">
+    <table class="groups-table">
+        <thead>
+            <tr>
+                <th>Grupo</th>
+                <th>Ativo</th>
+                <th>Categorias liberadas</th>
+                <th>Setores liberados</th>
+                <th>Modos permitidos</th>
+                <th>Filtros padrão</th>
+                <th>Visualizadores</th>
+                <th>Atualizado em</th>
+                <th>Ações</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for grupo in grupos %}
+            <tr class="grupo-row" data-group-active="{{ 1 if grupo.ativo else 0 }}"
+                data-group-mode="{{ grupo.modos_permitidos }}"
+                data-group-categories="{% for categoria in grupo.categorias %}{{ categoria|lower }}|{% endfor %}"
+                data-group-sectors="{% for setor in grupo.setores %}{{ setor|lower }}|{% endfor %}"
+                data-group-user-count="{{ grupo.usuarios|length }}"
+                data-group-search="{{ (grupo.nome ~ ' ' ~ (grupo.descricao or ''))|lower }} {% for categoria in grupo.categorias %}{{ categoria|lower }} {% endfor %}{% for setor in grupo.setores %}{{ setor|lower }} {% endfor %}{% for usuario in grupo.usuarios %}{{ (usuario.nome or usuario.username)|lower }} {{ usuario.username|lower }} {% endfor %}">
+                <td>
+                    <strong>{{ grupo.nome }}</strong>
+                    {% if grupo.descricao %}<br><small class="muted-text">{{ grupo.descricao }}</small>{% endif %}
+                </td>
+                <td><span class="status-pill status-{{ 'ok' if grupo.ativo else 'disabled' }}">{{ 'Sim' if grupo.ativo
+                        else 'Não' }}</span></td>
+                <td>
+                    {% if grupo.categorias %}
+                    <div class="linked-computers-list group-badge-list">
+                        {% for categoria in grupo.categorias %}<span class="status-pill status-unknown">{{ categoria
+                            }}</span>{% endfor %}
+                    </div>
+                    {% else %}
+                    <span class="muted-text">Nenhuma categoria</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if grupo.setores %}
+                    <div class="linked-computers-list group-badge-list group-sector-badge-list">
+                        {% for setor in grupo.setores %}<span class="status-pill status-unknown">{{ setor }}</span>{%
+                        endfor %}
+                    </div>
+                    {% else %}
+                    <span class="muted-text">Nenhum setor</span>
+                    {% endif %}
+                </td>
+                <td>{{ grupo.modo_label }}</td>
+                <td>
+                    <small>
+                        Categoria: {{ grupo.filtro_categoria or 'Todas as liberadas' }}<br>
+                        Setores: {{ grupo.filtros_setores|join(', ') if grupo.filtros_setores else 'Todos os liberados' }}<br>
+                        Status: {{ grupo.filtro_status or 'Todos' }}<br>
+                        Modo: {{ 'Ao vivo' if grupo.filtro_modo == 'vnc' else 'Compacto' }}<br>
+                        Ordem: {{ grupo.filtro_ordem or 'problemas' }}
+                    </small>
+                </td>
+                <td>
+                    {% if grupo.usuarios %}
+                    <div class="linked-computers-list">
+                        {% for usuario in grupo.usuarios %}
+                        <a href="{{ url_for('usuario_editar', user_id=usuario.id) }}" data-group-return-link="1">
+                            {{ usuario.nome or usuario.username }}{% if not usuario.ativo %} (inativo){% endif %}
+                        </a>{% if not loop.last %}<br>{% endif %}
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <span class="muted-text">Nenhum usuário</span>
+                    {% endif %}
+                </td>
+                <td>{{ grupo.atualizado_em or '-' }}</td>
+                <td class="row-actions row-actions-compact">
+                    <a href="{{ url_for('grupo_editar', group_id=grupo.id) }}" data-group-return-link="1">Editar</a>
+                    <form method="post" action="{{ url_for('grupo_excluir', group_id=grupo.id) }}"
+                        onsubmit="return confirm('Excluir este grupo? Os vínculos com usuários também serão removidos.')">
+                        <button type="submit">Excluir</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="9">Nenhum grupo cadastrado.</td>
+            </tr>
+            {% endfor %}
+            <tr id="gruposSemResultado" hidden>
+                <td colspan="9">Nenhum grupo encontrado para os filtros selecionados.</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+<script src="{{ url_for('static', filename='js/grupos.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% set title = "Aprovações do Inventário - " ~ app_title %}
+
+{% macro change_status(status) -%}
+{% set labels = {
+'pendente':'Pendente', 'aprovada':'Aprovada', 'rejeitada':'Rejeitada',
+'substituida':'Substituída', 'superada':'Superada'
+} %}
+{% set css = 'warning' if status == 'pendente' else ('ok' if status in ['aprovada', 'superada'] else 'error') %}
+<span class="badge {{ css }}">{{ labels.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro display_value(field, value) -%}
+{% if field == 'ativo' %}{{ 'Ativo' if value|string == '1' else 'Inativo' }}{% else %}{{ value or 'Não informado' }}{%
+endif %}
+{%- endmacro %}
+
+{% block content %}
+<section class="page-title inventory-page-title">
+    <div>
+        <h1>Aprovações do Inventário</h1>
+        <p>Validação das alterações administrativas detectadas pelas coletas automáticas.</p>
+    </div>
+    <div class="actions">
+        <a class="button ghost" href="{{ url_for('inventario') }}">Voltar ao Inventário</a>
+        <a class="button ghost" href="{{ url_for('inventario_saude') }}">Saúde técnica</a>
+    </div>
+</section>
+
+<div class="summary-grid inventory-approval-summary">
+    <article class="summary-card {{ 'warning' if resumo.pendente else 'ok' }}">
+        <span>Pendentes</span><strong>{{ resumo.pendente }}</strong>
+    </article>
+    <article class="summary-card ok"><span>Aprovadas</span><strong>{{ resumo.aprovada }}</strong></article>
+    <article class="summary-card"><span>Rejeitadas</span><strong>{{ resumo.rejeitada }}</strong></article>
+    <article class="summary-card"><span>Substituídas ou superadas</span><strong>{{ resumo.substituida + resumo.superada
+            }}</strong></article>
+</div>
+
+<section class="detail-card inventory-governance-note">
+    <div>
+        <h2>Proteção dos dados administrativos</h2>
+        <p>Dados técnicos continuam automáticos. Nome, responsável, categoria, setor, célula, criticidade, situação e
+            observações somente mudam após aprovação da TI.</p>
+    </div>
+</section>
+
+<form class="filters inventory-approval-filters" method="get" id="inventoryApprovalFilters">
+    <label>
+        Buscar
+        <input name="busca" value="{{ filtros.busca }}" placeholder="Computador, campo ou valor" autocomplete="off">
+    </label>
+    <label>
+        Status
+        <select name="status">
+            {% for value, label in
+            [('pendente','Pendentes'),('aprovada','Aprovadas'),('rejeitada','Rejeitadas'),('substituida','Substituídas'),('superada','Superadas'),('todos','Todos')]
+            %}
+            <option value="{{ value }}" {% if filtros.status==value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>
+        Campo
+        <select name="campo">
+            <option value="">Todos</option>
+            {% for key, meta in campos.items() %}
+            <option value="{{ key }}" {% if filtros.campo==key %}selected{% endif %}>{{ meta.label }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <div class="filter-actions">
+        <button class="button ghost" type="submit">Aplicar</button>
+        <a class="button ghost" href="{{ url_for('inventario_aprovacoes') }}">Limpar</a>
+    </div>
+</form>
+
+<form class="detail-card inventory-approval-card" method="post" action="{{ url_for('inventario_aprovacoes_decidir') }}"
+    id="inventoryApprovalForm">
+    <div class="inventory-section-heading inventory-approval-heading">
+        <div>
+            <h2>Alterações encontradas</h2>
+            <p>{{ alteracoes|length }} registro(s) exibido(s). Selecione as alterações pendentes e aplique a decisão em
+                lote.</p>
+        </div>
+        <div class="actions inventory-bulk-actions">
+            <button class="button" type="submit" name="acao" value="aprovar" id="inventoryApproveSelected"
+                disabled>Aprovar selecionados</button>
+            <button class="button danger" type="submit" name="acao" value="rejeitar" id="inventoryRejectSelected"
+                disabled>Rejeitar selecionados</button>
+        </div>
+    </div>
+
+    <div class="table-scroll inventory-approval-table-wrap">
+        <table class="inventory-approval-table">
+            <thead>
+                <tr>
+                    <th class="table-select-column"><input type="checkbox" id="inventoryApprovalSelectAll"
+                            aria-label="Selecionar todas as alterações pendentes"></th>
+                    <th>Computador</th>
+                    <th>Campo</th>
+                    <th>Valor atual</th>
+                    <th>Valor proposto</th>
+                    <th>Origem</th>
+                    <th>Status / decisão</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in alteracoes %}
+                <tr>
+                    <td class="table-select-column">
+                        <input type="checkbox" name="alteracao_id" value="{{ item.id }}"
+                            class="inventory-approval-checkbox" {% if item.status !='pendente' %}disabled{% endif %}
+                            aria-label="Selecionar alteração {{ item.id }}">
+                    </td>
+                    <td>
+                        <a href="{{ url_for('computador_detalhes', pc_id=item.computador_id) }}">{{
+                            item.computador_nome_atual }}</a>
+                        <small class="table-subtext">{{ item.host or 'Sem host' }} · {{ item.ip or 'Sem IP' }}</small>
+                    </td>
+                    <td>
+                        <strong>{{ item.campo_label }}</strong>
+                        {% if item.aplicar_vinculo_usuario %}<small class="table-subtext">Inclui vínculo de
+                            usuário</small>{% endif %}
+                    </td>
+                    <td class="inventory-change-value current">
+                        {{ display_value(item.campo, item.valor_atual_cadastro) }}
+                        {% if item.cadastro_alterado %}
+                        <small class="table-subtext warning-text">O cadastro mudou após esta coleta.</small>
+                        {% endif %}
+                    </td>
+                    <td class="inventory-change-value proposed">{{ display_value(item.campo, item.valor_proposto) }}
+                    </td>
+                    <td>
+                        {{ item.origem }}
+                        <small class="table-subtext">Coletado em {{ item.coletado_em }}</small>
+                        {% if item.execucao_id %}<small class="table-subtext">Execução #{{ item.execucao_id }}</small>{%
+                        endif %}
+                    </td>
+                    <td>
+                        {{ change_status(item.status) }}
+                        {% if item.decidido_em %}
+                        <small class="table-subtext">{{ item.decidido_em }} · {{ item.decidido_por_username or 'Sistema'
+                            }}</small>
+                        {% endif %}
+                        {% if item.decisao_observacao %}<small class="table-subtext">{{ item.decisao_observacao
+                            }}</small>{% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7">Nenhuma alteração encontrada para os filtros informados.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</form>
+
+<script src="{{ url_for('static', filename='js/search_utils.js') }}"></script>
+<script src="{{ url_for('static', filename='js/inventario_aprovacoes.js') }}"></script>
+{% endblock %}

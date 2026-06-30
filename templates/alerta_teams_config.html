@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% set title = "Microsoft Teams - Alertas - " ~ app_title %}
+{% set config = teams_channel.config %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Canal de alertas pelo Microsoft Teams</h1>
+        <p>Configure um Workflow/webhook HTTPS, valide o envio real e reutilize as mesmas regras do canal de e-mail.</p>
+    </div>
+    <a class="button ghost" href="{{ url_for('alertas') }}">Voltar</a>
+</section>
+
+<div class="summary-grid alert-email-summary-grid">
+    <article class="summary-card {% if teams_channel.ready %}ok{% elif config.enabled %}warning{% endif %}">
+        <span>Estado do canal</span>
+        <strong>{{ "Pronto" if teams_channel.ready else ("Incompleto" if config.enabled else "Desativado") }}</strong>
+    </article>
+    <article class="summary-card">
+        <span>Destino</span>
+        <strong>{{ config.destination_name or 'Não informado' }}</strong>
+    </article>
+    <article class="summary-card {% if teams_channel.webhook_configured %}ok{% else %}warning{% endif %}">
+        <span>Webhook</span>
+        <strong>{{ "Configurado" if teams_channel.webhook_configured else "Ausente" }}</strong>
+    </article>
+    <article class="summary-card">
+        <span>Transporte</span>
+        <strong>{{ "PowerShell / Windows" if teams_channel.transport == "powershell" else "Python" }}</strong>
+    </article>
+    <article class="summary-card">
+        <span>Fila pendente</span>
+        <strong>{{ teams_channel.pending }}</strong>
+        {% if teams_channel.pending %}<small>{{ teams_channel.ready_now }} pronta(s) · {{ teams_channel.scheduled }}
+            agendada(s)</small>{% endif %}
+    </article>
+</div>
+
+<section class="detail-card alert-email-security-note">
+    <h2>Configuração protegida e prioridade do ambiente</h2>
+    <p>A URL do Workflow funciona como uma credencial e permanece somente em <code>TEAMS_WEBHOOK_URL</code>.
+        Quando uma variável <code>TEAMS_*</code> existe no <code>.env</code>, seu valor atual tem prioridade sobre o
+        SQLite e é relido nas próximas tentativas.</p>
+    {% if config.source == '.env (prioridade)' %}
+    <p><strong>Configuração efetiva:</strong> arquivo <code>.env</code>. O formulário mantém apenas uma configuração
+        de contingência no banco para instalações sem essas chaves.</p>
+    {% endif %}
+    <p><strong>Transporte efetivo:</strong> {{ 'PowerShell / Windows' if teams_channel.transport == 'powershell' else
+        'Python' }}
+        usando {{ teams_channel.proxy_mode }}. Em servidores Windows corporativos, o modo automático permite aproveitar
+        o proxy do sistema e as credenciais da conta que executa o serviço.</p>
+</section>
+
+{% if teams_channel.pending or (teams_channel.last_attempt and teams_channel.last_attempt.erro) %}
+<section class="detail-card alerts-section">
+    <div class="section-heading">
+        <div>
+            <h2>Estado da fila do Teams</h2>
+            <p class="muted-text">O processamento automático respeita os horários de retentativa. O botão abaixo força
+                uma tentativa imediata dos itens pendentes.</p>
+        </div>
+        {% if teams_channel.pending %}
+        <form method="post" action="{{ url_for('alerta_teams_processar_fila') }}">
+            <button class="button ghost" type="submit">Forçar processamento agora</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="alert-channel-metrics">
+        <div><span>Pendentes</span><strong>{{ teams_channel.pending }}</strong></div>
+        <div><span>Prontas agora</span><strong>{{ teams_channel.ready_now }}</strong></div>
+        <div><span>Agendadas</span><strong>{{ teams_channel.scheduled }}</strong></div>
+    </div>
+    {% if teams_channel.next_attempt_at %}
+    <p class="muted-text">Próxima tentativa automática: <strong>{{ teams_channel.next_attempt_at }}</strong>.</p>
+    {% endif %}
+    {% if teams_channel.last_attempt and teams_channel.last_attempt.erro %}
+    <p class="field-error"><strong>Último retorno:</strong> {{ teams_channel.last_attempt.erro }}</p>
+    {% endif %}
+</section>
+{% endif %}
+
+<form method="post" class="form-card alert-email-config-form">
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Configuração do canal</h2>
+                <small>Use preferencialmente o aplicativo Workflows do Teams com o gatilho de webhook recebido.</small>
+            </div>
+        </div>
+        <div class="form-grid">
+            <label>
+                Nome do destino
+                <input name="nome_destino" maxlength="120" required
+                    value="{{ request.form.get('nome_destino', config.destination_name) }}"
+                    placeholder="Ex: Equipe TI - Alertas">
+                <small>Nome do canal, chat ou destino usado apenas para identificação e auditoria.</small>
+                {% if errors.get('nome_destino') %}<small class="field-error">{{ errors.nome_destino }}</small>{% endif
+                %}
+            </label>
+            <label>
+                Prefixo do título
+                <input name="prefixo_titulo" maxlength="80"
+                    value="{{ request.form.get('prefixo_titulo', config.title_prefix) }}" placeholder="[Monitoramento]">
+                {% if errors.get('prefixo_titulo') %}<small class="field-error">{{ errors.prefixo_titulo }}</small>{%
+                endif %}
+            </label>
+            <label>
+                Timeout
+                <input type="number" name="timeout_segundos" min="30" max="120" step="1" required
+                    value="{{ request.form.get('timeout_segundos', config.timeout_seconds|int) }}">
+                <small>Use de 30 a 120 segundos. Workflows pode demorar para confirmar a requisição.</small>
+                {% if errors.get('timeout_segundos') %}<small class="field-error">{{ errors.timeout_segundos
+                    }}</small>{% endif %}
+            </label>
+            <label class="check">
+                <input name="verificar_tls" type="checkbox" {% if request.method=='POST' %}{% if
+                    request.form.get('verificar_tls')=='on' %}checked{% endif %}{% elif config.tls_verify %}checked{%
+                    endif %}>
+                Validar certificado HTTPS
+            </label>
+            <label class="check">
+                <input name="ativo" type="checkbox" {% if request.method=='POST' %}{% if request.form.get('ativo')=='on'
+                    %}checked{% endif %}{% elif config.enabled %}checked{% endif %}>
+                Canal Microsoft Teams ativo
+            </label>
+        </div>
+    </section>
+
+    <div class="actions">
+        <button class="button" type="submit">Salvar configuração do Teams</button>
+        <a class="button ghost" href="{{ url_for('alertas') }}">Cancelar</a>
+    </div>
+</form>
+
+<section class="detail-card alerts-section alert-email-test-card">
+    <div class="section-heading alert-email-test-heading">
+        <div>
+            <span class="badge ok">Validação do Teams</span>
+            <h2>Enviar teste real</h2>
+            <p class="muted-text">Publica um Adaptive Card no canal ou chat vinculado à URL salva em
+                <code>TEAMS_WEBHOOK_URL</code>.
+            </p>
+        </div>
+        <div class="alert-email-test-status">
+            <span>Destino utilizado</span>
+            <strong>{{ config.destination_name or 'Não configurado' }}</strong>
+            <small>{{ 'PowerShell / Windows' if teams_channel.transport == 'powershell' else 'Python' }} · {{
+                teams_channel.proxy_mode }} · timeout {{ config.timeout_seconds|int }}s</small>
+        </div>
+    </div>
+    <form method="post" action="{{ url_for('alerta_teams_testar') }}" class="alert-panel-form alert-email-test-form">
+        <div class="alert-email-test-footer">
+            <p>O teste é adicionado à mesma fila dos alertas automáticos. A página retorna imediatamente e o histórico
+                mostra envio, retentativa ou falha definitiva. Nenhum incidente real será aberto.</p>
+            <button class="button" type="submit">Adicionar teste à fila</button>
+        </div>
+    </form>
+</section>
+
+<section class="detail-card alerts-section">
+    <div class="section-heading">
+        <div>
+            <h2>Como criar o Workflow</h2>
+            <p class="muted-text">A criação depende das permissões do Microsoft 365 da empresa.</p>
+        </div>
+    </div>
+    <ol class="teams-setup-steps">
+        <li>No Teams, abra o canal ou chat que receberá os alertas e selecione <strong>Workflows</strong>.</li>
+        <li>Escolha o modelo para enviar alertas de webhook a um canal ou chat.</li>
+        <li>Autentique a conta responsável, escolha o destino e adicione o fluxo.</li>
+        <li>Copie a URL HTTP POST gerada e salve no <code>.env</code> como <code>TEAMS_WEBHOOK_URL</code>.</li>
+        <li>Ative o canal nesta tela e execute o teste real.</li>
+    </ol>
+    <p class="muted-text">Para continuidade operacional, mantenha mais de um proprietário no Workflow quando a política
+        da empresa permitir.</p>
+</section>
+
+<section class="detail-card alerts-section">
+    <div class="section-heading">
+        <div>
+            <h2>Grupos que publicarão no Teams</h2>
+            <p class="muted-text">Cada regra usa um grupo. Desative o Teams no grupo quando aquela equipe deva receber
+                somente e-mail.</p>
+        </div>
+    </div>
+    <div class="table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>Grupo</th>
+                    <th>Grupo ativo</th>
+                    <th>Teams</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for group in groups %}
+                <tr>
+                    <td><strong>{{ group.nome }}</strong></td>
+                    <td><span class="badge {% if group.ativo %}ok{% else %}disabled{% endif %}">{{ 'Ativo' if
+                            group.ativo else 'Inativo' }}</span></td>
+                    <td><span class="badge {% if group.teams_ativo %}ok{% else %}disabled{% endif %}">{{ 'Habilitado' if
+                            group.teams_ativo else 'Desativado' }}</span></td>
+                </tr>
+                {% else %}<tr>
+                    <td colspan="3">Nenhum grupo cadastrado.</td>
+                </tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

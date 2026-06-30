@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% set title = "Canal de e-mail - " ~ app_title %}
+{% set config = email_channel.config %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Canal de alertas por e-mail</h1>
+        <p>Configure o relay SMTP, valide a conexão e envie um teste real antes de ativar os alertas.</p>
+    </div>
+    <a class="button ghost" href="{{ url_for('alertas') }}">Voltar</a>
+</section>
+
+<div class="summary-grid alert-email-summary-grid">
+    <article class="summary-card {% if email_channel.ready %}ok{% elif config.enabled %}warning{% endif %}">
+        <span>Estado do canal</span>
+        <strong>{{ "Pronto" if email_channel.ready else ("Incompleto" if config.enabled else "Desativado") }}</strong>
+    </article>
+    <article class="summary-card">
+        <span>Servidor</span>
+        <strong class="configuration-summary-text">{{ config.host ~ ':' ~ config.port if config.host else 'Não
+            informado' }}</strong>
+    </article>
+    <article class="summary-card">
+        <span>Segurança</span>
+        <strong>{{ config.security|upper }}</strong>
+    </article>
+    <article
+        class="summary-card {% if email_channel.password_configured or not email_channel.authentication_required %}ok{% else %}warning{% endif %}">
+        <span>Credencial</span>
+        <strong>{{ "Configurada" if email_channel.password_configured else ("Relay sem login" if not
+            email_channel.authentication_required else "Ausente") }}</strong>
+    </article>
+    <article class="summary-card">
+        <span>Fila pendente</span>
+        <strong>{{ email_channel.pending }}</strong>
+    </article>
+</div>
+
+<section class="detail-card alert-email-security-note">
+    <h2>Prioridade do ambiente e destinatários</h2>
+    <p>Quando uma variável <code>SMTP_*</code> existe no arquivo <code>.env</code>, seu valor atual tem prioridade
+        sobre o SQLite e é relido nas próximas tentativas. A senha permanece somente em
+        <code>SMTP_PASSWORD</code>. Os destinatários não vêm do SMTP: eles são definidos em
+        <strong>Alertas &gt; Grupos de destinatários</strong>.
+    </p>
+    {% if config.source == '.env (prioridade)' %}
+    <p><strong>Configuração efetiva:</strong> arquivo <code>.env</code>. Salvar este formulário atualiza apenas a
+        configuração de contingência do banco enquanto as mesmas chaves continuarem presentes no arquivo.</p>
+    {% endif %}
+</section>
+
+<form method="post" class="form-card alert-email-config-form">
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Servidor SMTP</h2>
+                <small>Use os dados fornecidos pelo relay corporativo ou pelo time global de TI.</small>
+            </div>
+        </div>
+        <div class="form-grid">
+            <label>
+                Host ou IP
+                <input name="host" maxlength="255" required value="{{ request.form.get('host', config.host) }}"
+                    placeholder="smtp.empresa.com">
+                {% if errors.get('host') %}<small class="field-error">{{ errors.host }}</small>{% endif %}
+            </label>
+            <label>
+                Porta
+                <input type="number" name="porta" min="1" max="65535" required
+                    value="{{ request.form.get('porta', config.port) }}">
+                {% if errors.get('porta') %}<small class="field-error">{{ errors.porta }}</small>{% endif %}
+            </label>
+            <label>
+                Segurança
+                {% set selected_security = request.form.get('seguranca', config.security) %}
+                <select name="seguranca" required>
+                    <option value="starttls" {% if selected_security=='starttls' %}selected{% endif %}>STARTTLS</option>
+                    <option value="ssl" {% if selected_security=='ssl' %}selected{% endif %}>SSL/TLS direto</option>
+                    <option value="none" {% if selected_security=='none' %}selected{% endif %}>Sem criptografia</option>
+                </select>
+                {% if errors.get('seguranca') %}<small class="field-error">{{ errors.seguranca }}</small>{% endif %}
+            </label>
+            <label>
+                Timeout
+                <input type="number" name="timeout_segundos" min="1" max="120" step="1" required
+                    value="{{ request.form.get('timeout_segundos', config.timeout_seconds|int) }}">
+                <small>Segundos aguardando conexão e resposta do servidor.</small>
+                {% if errors.get('timeout_segundos') %}<small class="field-error">{{ errors.timeout_segundos
+                    }}</small>{% endif %}
+            </label>
+            <label>
+                Usuário SMTP
+                <input name="usuario" maxlength="255" value="{{ request.form.get('usuario', config.username) }}"
+                    placeholder="Deixe vazio quando o relay não exigir login">
+                <small>Quando preenchido, a senha deve existir em <code>SMTP_PASSWORD</code>.</small>
+                {% if errors.get('usuario') %}<small class="field-error">{{ errors.usuario }}</small>{% endif %}
+            </label>
+            <label class="check">
+                <input name="verificar_tls" type="checkbox" {% if request.method=='POST' %}{% if
+                    request.form.get('verificar_tls')=='on' %}checked{% endif %}{% elif config.tls_verify %}checked{%
+                    endif %}>
+                Validar certificado TLS
+            </label>
+            <label class="check">
+                <input name="ativo" type="checkbox" {% if request.method=='POST' %}{% if request.form.get('ativo')=='on'
+                    %}checked{% endif %}{% elif config.enabled %}checked{% endif %}>
+                Canal de e-mail ativo
+            </label>
+        </div>
+    </section>
+
+    <section class="user-link-section">
+        <div class="computer-responsibles-heading">
+            <div>
+                <h2>Remetente e assunto</h2>
+                <small>Esses dados aparecem nas mensagens enviadas pelo monitoramento.</small>
+            </div>
+        </div>
+        <div class="form-grid">
+            <label>
+                E-mail do remetente
+                <input type="email" name="remetente_email" maxlength="254" required
+                    value="{{ request.form.get('remetente_email', config.sender_email) }}"
+                    placeholder="monitoramento@empresa.com">
+                {% if errors.get('remetente_email') %}<small class="field-error">{{ errors.remetente_email }}</small>{%
+                endif %}
+            </label>
+            <label>
+                Nome do remetente
+                <input name="remetente_nome" maxlength="120" required
+                    value="{{ request.form.get('remetente_nome', config.sender_name) }}"
+                    placeholder="Monitoramento de Computadores">
+                {% if errors.get('remetente_nome') %}<small class="field-error">{{ errors.remetente_nome }}</small>{%
+                endif %}
+            </label>
+            <label>
+                Responder para
+                <input type="email" name="responder_para" maxlength="254"
+                    value="{{ request.form.get('responder_para', config.reply_to) }}"
+                    placeholder="suporte.ti@empresa.com">
+                {% if errors.get('responder_para') %}<small class="field-error">{{ errors.responder_para }}</small>{%
+                endif %}
+            </label>
+            <label>
+                Prefixo do assunto
+                <input name="prefixo_assunto" maxlength="80"
+                    value="{{ request.form.get('prefixo_assunto', config.subject_prefix) }}"
+                    placeholder="[Monitoramento]">
+                {% if errors.get('prefixo_assunto') %}<small class="field-error">{{ errors.prefixo_assunto }}</small>{%
+                endif %}
+            </label>
+        </div>
+    </section>
+
+    <div class="actions">
+        <button class="button" type="submit">Salvar configuração SMTP</button>
+        <a class="button ghost" href="{{ url_for('alertas') }}">Cancelar</a>
+    </div>
+</form>
+
+<section class="detail-card alerts-section alert-email-test-card">
+    <div class="section-heading alert-email-test-heading">
+        <div>
+            <span class="badge ok">Validação SMTP</span>
+            <h2>Enviar teste real</h2>
+            <p class="muted-text">Abra uma conexão com o servidor configurado e confirme o recebimento antes de depender
+                dos alertas automáticos.</p>
+        </div>
+        <div class="alert-email-test-status">
+            <span>Servidor utilizado</span>
+            <strong>{{ config.host ~ ':' ~ config.port if config.host else 'Não configurado' }}</strong>
+            <small>{{ config.security|upper }} · {{ 'com autenticação' if config.username else 'relay sem login'
+                }}</small>
+        </div>
+    </div>
+    <form method="post" action="{{ url_for('alerta_email_testar') }}" class="alert-panel-form alert-email-test-form">
+        <div class="alert-email-test-grid">
+            <label class="alert-email-test-field">
+                <span>Destinatários em Para <strong>*</strong></span>
+                <input type="text" name="destinatarios" required autocomplete="off"
+                    placeholder="nome.sobrenome@empresa.com">
+                <small>Para vários endereços, use ponto e vírgula.</small>
+            </label>
+            <label class="alert-email-test-field">
+                <span>Destinatários em Cc</span>
+                <input type="text" name="cc" autocomplete="off" placeholder="gestor@empresa.com">
+                <small>Campo opcional. Também aceita vários endereços.</small>
+            </label>
+        </div>
+        <div class="alert-email-test-footer">
+            <p>O resultado ficará registrado no histórico abaixo, incluindo duração, destinatários e eventual erro
+                retornado pelo SMTP.</p>
+            <button class="button" type="submit">Enviar e-mail de teste</button>
+        </div>
+    </form>
+</section>
+
+<section class="detail-card alerts-section">
+    <div class="section-heading">
+        <div>
+            <h2>Grupos que usarão o canal</h2>
+            <p class="muted-text">Cadastre os endereços de cada grupo na tela principal de Alertas.</p>
+        </div>
+    </div>
+    <div class="table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>Grupo</th>
+                    <th>Para</th>
+                    <th>Cc</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for group in groups %}
+                <tr>
+                    <td><strong>{{ group.nome }}</strong></td>
+                    <td>{{ group.emails_para_lista|join(', ') if group.emails_para_lista else 'Nenhum' }}</td>
+                    <td>{{ group.emails_cc_lista|join(', ') if group.emails_cc_lista else 'Nenhum' }}</td>
+                    <td><span class="badge {% if group.ativo %}ok{% else %}disabled{% endif %}">{{ 'Ativo' if
+                            group.ativo else 'Inativo' }}</span></td>
+                </tr>
+                {% else %}<tr>
+                    <td colspan="4">Nenhum grupo cadastrado.</td>
+                </tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

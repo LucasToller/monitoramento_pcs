@@ -1,0 +1,391 @@
+{% extends "base.html" %}
+{% set title = "Cadastro de computador - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>{{ "Editar computador" if pc else "Novo computador" }}</h1>
+        <p>Informe os dados do PC a ser cadastrado.</p>
+    </div>
+    <div class="actions wrap-actions no-margin">
+        <a class="button ghost" href="{{ return_to }}">Voltar</a>
+        {% if pc %}
+        <button class="copy-inline-button copy-all-button js-copy-computer" type="button"
+            data-copy-label="Identificação completa"
+            data-copy-value="Nome: {{ pc.nome }} | Host: {{ pc.host or '-' }} | IP: {{ pc.ip or '-' }}">
+            Copiar tudo
+        </button>
+        {% endif %}
+    </div>
+</section>
+
+<div id="toastArea" class="toast-area"></div>
+
+<form class="form-card" method="post" id="computadorForm" autocomplete="off">
+    <input type="hidden" name="return_to" value="{{ return_to }}">
+    <div class="form-grid">
+        <label>
+            <span class="field-label-row">
+                <span>Nome de exibição</span>
+                {% if pc %}
+                <button class="copy-inline-button js-copy-computer" type="button" data-copy-label="Nome"
+                    data-copy-value="{{ pc.nome }}">Copiar</button>
+                {% endif %}
+            </span>
+            <input name="nome" required maxlength="{{ field_limits.nome }}" value="{{ pc.nome if pc else '' }}"
+                placeholder="Ex: Célula 590">
+            <small>Obrigatório. Máximo de {{ field_limits.nome }} caracteres.</small>
+        </label>
+
+        <label>
+            Método de acesso
+            {% set modo_acesso_atual = pc.modo_acesso if pc and pc.modo_acesso else 'auto' %}
+            <select name="modo_acesso" id="modoAcessoInput">
+                <option value="auto" {% if modo_acesso_atual=="auto" %}selected{% endif %}>Automático: Host/Nome do PC,
+                    depois IP</option>
+                <option value="host" {% if modo_acesso_atual=="host" %}selected{% endif %}>Host/Nome do PC</option>
+                <option value="ip" {% if modo_acesso_atual=="ip" %}selected{% endif %}>IP</option>
+            </select>
+            <small>Define qual endereço será usado para ping, teste da porta UltraVNC e acesso remoto.</small>
+        </label>
+
+        <label>
+            <span class="field-label-row">
+                <span>Host/Nome do PC</span>
+                {% if pc and pc.host %}
+                <button class="copy-inline-button js-copy-computer" type="button" data-copy-label="Host"
+                    data-copy-value="{{ pc.host }}">Copiar</button>
+                {% endif %}
+            </span>
+            <input name="host" maxlength="{{ field_limits.host }}" pattern="[A-Za-z0-9._-]+"
+                value="{{ pc.host if pc else '' }}" placeholder="Ex: PC-CINTO-590">
+            <small id="hostHelpText">Usado quando o método for automático ou Host/Nome do PC. Use letras, números,
+                hífen, ponto ou underline.</small>
+        </label>
+
+        <label>
+            <span class="field-label-row">
+                <span>IP</span>
+                {% if pc and pc.ip %}
+                <button class="copy-inline-button js-copy-computer" type="button" data-copy-label="IP"
+                    data-copy-value="{{ pc.ip }}">Copiar</button>
+                {% endif %}
+            </span>
+            <input name="ip" id="ipInput" inputmode="numeric" maxlength="{{ field_limits.ip }}"
+                pattern="^$|^((25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})$"
+                value="{{ pc.ip if pc else '' }}" placeholder="Ex: 192.168.10.55">
+            <small id="ipHelpText">Obrigatório somente quando o método de acesso for IP. Aceita somente IPv4 no formato
+                192.168.10.55.</small>
+        </label>
+
+        <label>
+            Setor
+            <input name="setor" id="setorInput" list="setoresCadastrados" required maxlength="{{ field_limits.setor }}"
+                value="{{ pc.setor if pc else '' }}" placeholder="Selecione ou digite um novo setor">
+            <datalist id="setoresCadastrados">
+                {% for setor in setores_cadastrados %}
+                <option value="{{ setor }}"></option>
+                {% endfor %}
+            </datalist>
+            <small>Selecione um setor existente ou digite um novo. Máximo de {{ field_limits.setor }}
+                caracteres.</small>
+        </label>
+
+        <label>
+            Categoria
+            {% set categoria_atual = pc.categoria if pc and pc.categoria else 'Produção' %}
+            <select name="categoria" id="categoriaInput">
+                {% for item in ["Produção", "Administrativo", "Outro"] %}
+                <option value="{{ item }}" {% if categoria_atual==item %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+            </select>
+            <small>Use Produção para PCs de célula/linha e Administrativo para salas, escritórios e TVs
+                administrativas.</small>
+        </label>
+
+        <label>
+            <span id="celulaLabelText">Célula / Local</span>
+            <input name="celula" id="celulaInput" maxlength="{{ field_limits.celula }}"
+                value="{{ pc.celula if pc else '' }}" placeholder="Ex: 590 ou Sala de Reuniões">
+            <small id="celulaHelpText">Máximo de {{ field_limits.celula }} caracteres.</small>
+        </label>
+
+        <label>
+            Sistema operacional
+            <select name="sistema_operacional">
+                {% set so_atual = pc.sistema_operacional if pc else '' %}
+                <option value="">Não informado</option>
+                {% for so in ["Windows 98", "Windows XP", "Windows Vista", "Windows 7", "Windows 10", "Windows 11",
+                "Outro"] %}
+                <option value="{{ so }}" {% if so_atual==so %}selected{% endif %}>{{ so }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label>
+            Tipo de dispositivo
+            {% set tipo_dispositivo_atual = pc.tipo_dispositivo if pc and pc.tipo_dispositivo else 'Não informado' %}
+            <select name="tipo_dispositivo">
+                {% for item in device_types %}
+                <option value="{{ item }}" {% if tipo_dispositivo_atual==item %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+            </select>
+            <small>Classifique o formato físico do equipamento.</small>
+        </label>
+
+        <label>
+            Criticidade
+            {% set crit = pc.criticidade if pc and pc.criticidade else 'Normal' %}
+            <select name="criticidade">
+                {% for item in ["Baixa", "Normal", "Alta", "Crítica"] %}
+                <option value="{{ item }}" {% if crit==item %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+            </select>
+        </label>
+
+        <label>
+            Porta UltraVNC
+            <input name="porta_vnc" id="portaVncInput" type="number" min="1" max="65535" step="1"
+                value="{{ pc.porta_vnc if pc else 5900 }}">
+            <small>Normalmente 5900. Aceita valores entre 1 e 65535.</small>
+        </label>
+
+        <label>
+            Senha UltraVNC preferencial
+            {% set slot_atual = pc.vnc_password_slot if pc and pc.vnc_password_slot else '' %}
+            <input type="hidden" name="vnc_password_slot_original" value="{{ slot_atual }}">
+            <select name="vnc_password_slot">
+                <option value="" {% if not slot_atual %}selected{% endif %}>Detectar automaticamente</option>
+                {% for slot in vnc_password_slots %}
+                <option value="{{ slot }}" {% if slot_atual==slot %}selected{% endif %}>Senha {{ slot }} configurada no
+                    .env</option>
+                {% endfor %}
+            </select>
+            <small>O banco guarda somente o número do slot. A senha real continua apenas no .env. A validação é
+                confirmada após uma conexão bem-sucedida.</small>
+        </label>
+
+        <div class="form-field form-grid-full computer-responsibles-field">
+            <div class="computer-responsibles-heading">
+                <div>
+                    <span class="form-field-title">Responsáveis pelo computador</span>
+                    <small>Selecione usuários do Inventário TI ou do sistema, incluindo administradores, que são
+                        responsáveis por este PC.</small>
+                </div>
+                <span class="computer-responsible-count" id="computerResponsibleCount">0 selecionados</span>
+            </div>
+
+            {% if responsaveis_disponiveis %}
+            <details class="computer-responsible-picker" id="computerResponsiblePicker">
+                <summary>
+                    <span id="computerResponsibleSummary">Selecionar responsáveis cadastrados</span>
+                </summary>
+                <div class="computer-responsible-panel">
+                    <label class="computer-responsible-search" for="computerResponsibleSearch">
+                        Buscar usuário
+                        <input id="computerResponsibleSearch" type="search" placeholder="Digite nome, usuário ou origem"
+                            autocomplete="off">
+                    </label>
+
+                    <div class="computer-responsible-options" id="computerResponsibleOptions">
+                        {% for usuario in responsaveis_disponiveis %}
+                        {% set nome_usuario = usuario.nome or usuario.username %}
+                        {% set usuario_sistema = (usuario.tipo_usuario or 'sistema') == 'sistema' %}
+                        {% set origem_usuario = ('Sistema · ' ~ ('Administrador' if usuario.perfil == 'admin' else
+                        'Visualizador')) if usuario_sistema else (usuario.origem or 'Inventário TI') %}
+                        <label class="computer-responsible-option"
+                            data-search="{{ nome_usuario }} {{ usuario.username }} {{ origem_usuario }} {{ usuario.perfil or '' }}">
+                            <input type="checkbox" name="responsaveis_ids" value="{{ usuario.id }}"
+                                data-responsible-name="{{ nome_usuario }}" {% if usuario.id in
+                                responsaveis_selecionados_ids %}checked{% endif %}>
+                            <span class="computer-responsible-option-content">
+                                <span class="computer-responsible-option-title">
+                                    <strong>{{ nome_usuario }}</strong>
+                                    <span
+                                        class="computer-responsible-origin-badge {{ 'system-user' if usuario_sistema else 'inventory-user' }}">
+                                        {{ 'Admin' if usuario_sistema and usuario.perfil == 'admin' else ('Sistema' if
+                                        usuario_sistema else 'Inventário') }}
+                                    </span>
+                                </span>
+                                <small>
+                                    {{ usuario.username }} · {{ origem_usuario }}
+                                    {% if not usuario.ativo %} · Inativo{% endif %}
+                                </small>
+                            </span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <p class="computer-responsible-empty" id="computerResponsibleEmpty" hidden>
+                        Nenhum usuário corresponde à busca.
+                    </p>
+                </div>
+            </details>
+
+            <div class="computer-responsible-selected" id="computerResponsibleSelected" aria-live="polite"></div>
+            {% else %}
+            <p class="muted-text computer-responsible-no-users">
+                Nenhum usuário foi cadastrado. Cadastre usuários pela aba Usuários.
+            </p>
+            {% endif %}
+
+            <label class="computer-responsible-manual" id="computerResponsibleManualField">
+                Responsável não cadastrado (opcional)
+                <input name="responsavel" id="responsavelInput" maxlength="{{ field_limits.responsavel }}"
+                    value="{{ pc.responsavel if pc else '' }}" placeholder="Ex: Produção Cinto">
+                <small>Use somente quando o responsável ainda não estiver cadastrado. Este campo é ignorado quando há
+                    usuários selecionados acima.</small>
+            </label>
+        </div>
+
+        <label class="check">
+            <input name="ativo" type="checkbox" {% if not pc or pc.ativo %}checked{% endif %}>
+            Computador ativo no sistema e no Wallboard
+        </label>
+
+        <label class="check">
+            <input name="ping_ativo" type="checkbox" {% if not pc or pc.ping_ativo %}checked{% endif %}>
+            <span>
+                Monitorar automaticamente por ping e porta UltraVNC
+                <small>Desative para equipamentos guardados ou fora de uso. O computador permanece cadastrado e ainda pode ser testado ou acessado individualmente pelo administrador.</small>
+            </span>
+        </label>
+    </div>
+
+    <div class="security-note">
+        A senha UltraVNC não é armazenada no cadastro do computador. Quando configuradas no .env, o sistema usa apenas o
+        slot da senha detectada.
+    </div>
+
+    <label>
+        Observação
+        <textarea name="observacao" id="observacaoInput" rows="4" maxlength="{{ field_limits.observacao }}"
+            placeholder="Informações importantes sobre este PC">{{ pc.observacao if pc else '' }}</textarea>
+        <small><span id="observacaoCounter">0</span>/{{ field_limits.observacao }} caracteres.</small>
+    </label>
+
+    <details class="form-section-details" {% if pc %}open{% endif %}>
+        <summary>Dados do Inventário TI</summary>
+        <p class="muted-text section-hint">
+            Campos técnicos importados pela planilha. Podem ser ajustados manualmente pelo administrador quando
+            necessário.
+        </p>
+
+        <div class="form-grid inventory-edit-grid">
+            <label>
+                Usuário logado
+                <input name="usuario_logado" maxlength="{{ field_limits.usuario_logado }}"
+                    value="{{ pc.usuario_logado if pc else '' }}" placeholder="Ex: lgutmann">
+            </label>
+
+            <label>
+                Nome do usuário
+                <input name="usuario_nome_completo" maxlength="{{ field_limits.usuario_nome_completo }}"
+                    value="{{ pc.usuario_nome_completo if pc else '' }}" placeholder="Ex: Lucas Gutmann">
+            </label>
+
+            <label>
+                Fabricante
+                <input name="fabricante" maxlength="{{ field_limits.fabricante }}"
+                    value="{{ pc.fabricante if pc else '' }}" placeholder="Ex: Dell Inc.">
+            </label>
+
+            <label>
+                Modelo
+                <input name="modelo" maxlength="{{ field_limits.modelo }}" value="{{ pc.modelo if pc else '' }}"
+                    placeholder="Ex: OptiPlex 380">
+            </label>
+
+            <label>
+                Número de série
+                <input name="numero_serie" maxlength="{{ field_limits.numero_serie }}"
+                    value="{{ pc.numero_serie if pc else '' }}">
+            </label>
+
+            <label>
+                MAC
+                <input name="mac" maxlength="{{ field_limits.mac }}" value="{{ pc.mac if pc else '' }}">
+            </label>
+
+            <label>
+                Velocidade de rede
+                <input name="velocidade_rede" maxlength="{{ field_limits.velocidade_rede }}"
+                    value="{{ pc.velocidade_rede if pc else '' }}">
+            </label>
+
+            <label>
+                Placa de rede
+                <input name="placa_rede" maxlength="{{ field_limits.placa_rede }}"
+                    value="{{ pc.placa_rede if pc else '' }}">
+            </label>
+
+            <label>
+                Versão do SO
+                <input name="versao_so" maxlength="{{ field_limits.versao_so }}"
+                    value="{{ pc.versao_so if pc else '' }}">
+            </label>
+
+            <label>
+                Instalação do SO
+                <input name="data_instalacao_so" maxlength="{{ field_limits.data_instalacao_so }}"
+                    value="{{ pc.data_instalacao_so if pc else '' }}">
+            </label>
+
+            <label>
+                Último boot
+                <input name="ultimo_boot" maxlength="{{ field_limits.ultimo_boot }}"
+                    value="{{ pc.ultimo_boot if pc else '' }}">
+            </label>
+
+            <label>
+                Processador
+                <input name="processador" maxlength="{{ field_limits.processador }}"
+                    value="{{ pc.processador if pc else '' }}">
+            </label>
+
+            <label>
+                Placa de vídeo
+                <input name="placa_video" maxlength="{{ field_limits.placa_video }}"
+                    value="{{ pc.placa_video if pc else '' }}">
+            </label>
+
+            <label>
+                Monitores
+                <input name="monitores" maxlength="{{ field_limits.monitores }}"
+                    value="{{ pc.monitores if pc else '' }}">
+            </label>
+
+            <label>
+                RAM total
+                <input name="total_gb_ram" maxlength="{{ field_limits.total_gb_ram }}"
+                    value="{{ pc.total_gb_ram if pc else '' }}">
+            </label>
+
+            <label>
+                Tipo armazenamento
+                <input name="tipo_armazenamento" maxlength="{{ field_limits.tipo_armazenamento }}"
+                    value="{{ pc.tipo_armazenamento if pc else '' }}">
+            </label>
+
+            <label>
+                Disco C total
+                <input name="disco_c_total_gb" maxlength="{{ field_limits.disco_c_total_gb }}"
+                    value="{{ pc.disco_c_total_gb if pc else '' }}">
+            </label>
+
+            <label>
+                Disco C livre
+                <input name="disco_c_livre_gb" maxlength="{{ field_limits.disco_c_livre_gb }}"
+                    value="{{ pc.disco_c_livre_gb if pc else '' }}">
+            </label>
+        </div>
+    </details>
+
+    <div class="actions">
+        <button class="button" type="submit">Salvar</button>
+        <a class="button ghost" href="{{ return_to }}">Cancelar</a>
+    </div>
+</form>
+
+<script src="{{ url_for('static', filename='js/computador_copy.js') }}"></script>
+<script src="{{ url_for('static', filename='js/computador_form.js') }}"></script>
+{% endblock %}

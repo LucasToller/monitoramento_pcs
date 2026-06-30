@@ -1,0 +1,27 @@
+{
+  "caminhos": {
+    "pasta_saida_principal": "saidas",
+    "subpasta_planilhas": "planilhas",
+    "subpasta_txts": "txts",
+    "subpasta_falhas": "falhas_captura_de_dados"
+  },
+  "unidades_organizacionais": {
+    "Desktop": "OU=UNIDADE,OU=Desktop,OU=Computers,DC=empresa,DC=local",
+    "Laptop": "OU=UNIDADE,OU=Laptop,OU=Computers,DC=empresa,DC=local",
+    "ShopFloor": "OU=UNIDADE,OU=ShopFloor,OU=Computers,DC=empresa,DC=local"
+  },
+  "execucao": {
+    "max_workers": 4,
+    "nome_maquina_local": "",
+    "identificadores_locais": [
+      "localhost",
+      "127.0.0.1",
+      "::1"
+    ],
+    "auto_detectar_local": true,
+    "timeout_local_seg": 60,
+    "timeout_remoto_seg": 120,
+    "timeout_listar_seg": 60,
+    "timeout_getnome_seg": 30
+  }
+}

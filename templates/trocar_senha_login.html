@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8">
+    <title>Trocar senha - {{ app_title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon_monitoramento.svg') }}">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+
+<body class="login-body">
+    <main class="login-shell">
+        <section class="login-card auth-card">
+            <div class="login-brand">
+                <img src="{{ url_for('static', filename='img/logo_monitoramento.svg') }}" alt="Monitoramento de Computadores">
+                <div>
+                    <h1>Trocar senha</h1>
+                    <p>{{ app_title }}</p>
+                </div>
+            </div>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="messages" aria-live="polite">
+                {% for category, message in messages %}
+                <div class="message {{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+
+            <form method="post" class="login-form js-auth-form" data-submitting-text="Alterando...">
+                <label>
+                    Usuário
+                    <input name="username" autocomplete="username" value="{{ login_username or '' }}" required
+                        autofocus>
+                </label>
+
+                <label>
+                    Senha atual
+                    <input name="senha_atual" class="js-password-toggle" type="password" autocomplete="current-password"
+                        required>
+                </label>
+
+                <label>
+                    Nova senha
+                    <input name="nova_senha" class="js-password-toggle" type="password" autocomplete="new-password"
+                        minlength="8" required>
+                </label>
+
+                <label>
+                    Confirmar nova senha
+                    <input name="confirmar_senha" class="js-password-toggle" type="password" autocomplete="new-password"
+                        minlength="8" required>
+                </label>
+
+                <div class="login-actions">
+                    <button class="button" type="submit">Alterar senha</button>
+                    <a class="button ghost" href="{{ url_for('login') }}">Voltar ao login</a>
+                </div>
+            </form>
+        </section>
+    </main>
+    <script src="{{ url_for('static', filename='js/csrf.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/password_fields.js') }}"></script>
+</body>
+
+</html>

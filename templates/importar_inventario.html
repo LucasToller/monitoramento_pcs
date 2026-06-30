@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% set title = "Importar Inventário TI - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Importar Inventário TI</h1>
+        <p>Importe a planilha gerada pelo script de inventário para criar ou atualizar computadores.</p>
+    </div>
+    <a class="button ghost" href="{{ url_for('computadores') }}">Voltar</a>
+</section>
+
+<form class="form-card import-form" method="post" enctype="multipart/form-data">
+    <div class="security-note">
+        A importação não altera a base imediatamente. Primeiro será exibida uma prévia com os campos que serão criados
+        ou atualizados, e o administrador precisará confirmar.
+    </div>
+
+    <label>
+        Planilha do Inventário TI (.xlsx)
+        <input type="file" name="arquivo" accept=".xlsx" required>
+        <small>Use a planilha com a aba <strong>Inventario</strong>.</small>
+    </label>
+
+    <h2 class="form-section-title">Ação da importação</h2>
+    <div class="form-grid">
+        <label class="check">
+            <input type="checkbox" name="create_new" checked>
+            Criar computadores novos encontrados na planilha
+        </label>
+        <label class="check">
+            <input type="checkbox" name="import_users" checked>
+            Criar/atualizar utilizadores de computador
+        </label>
+        <label class="check">
+            <input type="checkbox" name="somente_ip_valido">
+            Importar somente linhas com IP preenchido
+        </label>
+    </div>
+
+    <h2 class="form-section-title">Atualizar computadores existentes</h2>
+    <div class="form-grid">
+        <label class="check">
+            <input type="checkbox" name="update_nome">
+            Atualizar nome de exibição pelo host
+        </label>
+        <label class="check">
+            <input type="checkbox" name="update_ip" checked>
+            Atualizar IP quando mudar
+        </label>
+        <label class="check">
+            <input type="checkbox" name="update_responsavel">
+            Atualizar responsável pelo computador
+        </label>
+        <label class="check">
+            <input type="checkbox" name="update_sistema" checked>
+            Atualizar sistema operacional
+        </label>
+        <label class="check">
+            <input type="checkbox" name="update_tecnicos" checked>
+            Atualizar dados técnicos do inventário
+        </label>
+    </div>
+
+    <h2 class="form-section-title">Padrões para novos computadores</h2>
+    <div class="form-grid">
+        <label>
+            Setor padrão
+            <input name="default_setor" value="Inventário" maxlength="{{ field_limits.setor }}">
+        </label>
+        <label>
+            Célula/Local padrão
+            <input name="default_celula" placeholder="Opcional" maxlength="{{ field_limits.celula }}">
+        </label>
+        <label>
+            Criticidade padrão
+            <select name="default_criticidade">
+                <option>Normal</option>
+                <option>Baixa</option>
+                <option>Alta</option>
+                <option>Crítica</option>
+            </select>
+        </label>
+        <label>
+            Porta UltraVNC padrão
+            <input name="default_porta" type="number" value="5900" min="1" max="65535">
+        </label>
+        <label class="check">
+            <input type="checkbox" name="default_ativo" checked>
+            Criar novos computadores como ativos
+        </label>
+    </div>
+
+    <div class="actions">
+        <button class="button" type="submit">Pré-visualizar importação</button>
+        <a class="button ghost" href="{{ url_for('computadores') }}">Cancelar</a>
+    </div>
+</form>
+{% endblock %}

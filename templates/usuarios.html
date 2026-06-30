@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% set title = "Usuários - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Usuários</h1>
+        <p>Gerenciamento de acessos locais e utilizadores importados do Inventário TI.</p>
+    </div>
+    <div class="actions wrap-actions no-margin">
+        <details class="export-menu compact-export-menu" id="userExportMenu">
+            <summary class="button ghost">Exportar</summary>
+            <form class="export-panel export-panel-compact" id="userExportForm" method="get">
+                <strong>Exportar usuários filtrados</strong>
+                <span>Os títulos das colunas serão incluídos em todos os formatos.</span>
+                <input type="hidden" name="q" id="userExportQ">
+                <input type="hidden" name="tipo" id="userExportTipo">
+                <input type="hidden" name="perfil" id="userExportPerfil">
+                <input type="hidden" name="status" id="userExportStatus">
+                <input type="hidden" name="grupo" id="userExportGrupo">
+                <input type="hidden" name="origem" id="userExportOrigem">
+                <input type="hidden" name="vinculo" id="userExportVinculo">
+                <div class="actions no-margin">
+                    <button class="button ghost" type="submit"
+                        formaction="{{ url_for('usuarios_exportar', fmt='csv') }}">CSV</button>
+                    <button class="button ghost" type="submit"
+                        formaction="{{ url_for('usuarios_exportar', fmt='xlsx') }}">XLSX</button>
+                    <button class="button" type="submit"
+                        formaction="{{ url_for('usuarios_exportar', fmt='pdf') }}">PDF</button>
+                </div>
+            </form>
+        </details>
+        <a class="button" href="{{ url_for('usuario_novo') }}" data-user-return-link="1">+ Novo usuário</a>
+    </div>
+</section>
+
+<section class="summary-grid users-summary">
+    <div class="summary-card"><span>Total filtrado</span><strong id="usuariosResumoTotal">{{ resumo.total }}</strong>
+    </div>
+    <div class="summary-card ok"><span>Usuários ativos</span><strong id="usuariosResumoAtivos">{{ resumo.ativos
+            }}</strong></div>
+    <div class="summary-card warning"><span>Administradores</span><strong id="usuariosResumoAdmins">{{ resumo.admins
+            }}</strong></div>
+    <div class="summary-card"><span>Visualizadores</span><strong id="usuariosResumoVisualizadores">{{
+            resumo.visualizadores }}</strong></div>
+    <div class="summary-card"><span>Usuários do sistema</span><strong id="usuariosResumoSistema">{{ resumo.sistema
+            }}</strong></div>
+    <div class="summary-card"><span>Utilizadores de computador</span><strong id="usuariosResumoComputador">{{
+            resumo.computador }}</strong></div>
+    <div class="summary-card"><span>Vínculos com computadores</span><strong id="usuariosResumoVinculosComputadores">{{
+            resumo.vinculos_computadores }}</strong></div>
+    <div class="summary-card"><span>Vínculos com grupos</span><strong id="usuariosResumoVinculosGrupos">{{
+            resumo.vinculos_grupos }}</strong></div>
+    <div class="summary-card critical"><span>Desativados</span><strong id="usuariosResumoDesativados">{{
+            resumo.desativados }}</strong></div>
+</section>
+
+<div class="filters filter-toolbar users-filter-toolbar users-filter-toolbar-expanded" id="usuariosFilters">
+    <input class="filter-search" id="usuariosSearch" type="search"
+        placeholder="Buscar por usuário, nome, computador, grupo, origem ou perfil...">
+
+    <select class="filter-select" id="usuariosTipo">
+        <option value="">Todos os tipos</option>
+        <option value="sistema">Usuários do sistema</option>
+        <option value="computador">Utilizadores de computador</option>
+    </select>
+
+    <select class="filter-select" id="usuariosPerfil">
+        <option value="">Todos os perfis</option>
+        <option value="admin">Administradores</option>
+        <option value="visualizador">Visualizadores</option>
+        <option value="sem_acesso">Sem acesso ao sistema</option>
+    </select>
+
+    <select class="filter-select" id="usuariosStatus">
+        <option value="">Todos os status</option>
+        <option value="1">Ativos</option>
+        <option value="0">Desativados</option>
+    </select>
+
+    <select class="filter-select" id="usuariosGrupo">
+        <option value="">Todos os grupos</option>
+        <option value="sem">Sem grupo</option>
+        {% for grupo_id, grupo_nome in grupos_filtro %}<option value="{{ grupo_id }}">{{ grupo_nome }}</option>{% endfor
+        %}
+    </select>
+
+    <select class="filter-select" id="usuariosOrigem">
+        <option value="">Todas as origens</option>
+        {% for origem in origens_filtro %}<option value="{{ origem|lower }}">{{ origem }}</option>{% endfor %}
+    </select>
+
+    <select class="filter-select" id="usuariosVinculo">
+        <option value="">Todos os vínculos</option>
+        <option value="com">Com computador vinculado</option>
+        <option value="sem">Sem computador vinculado</option>
+    </select>
+
+    <div class="filter-actions">
+        <button class="button ghost" type="button" id="usuariosLimpar">Limpar</button>
+    </div>
+</div>
+
+<p class="filter-result-note" id="usuariosResultado">Exibindo <strong>{{ usuarios|length }}</strong> usuário(s).</p>
+
+<div class="table-wrap table-wrap-sticky-scroll">
+    <table class="users-table">
+        <thead>
+            <tr>
+                <th>Usuário</th>
+                <th>Nome</th>
+                <th>Tipo</th>
+                <th>Perfil</th>
+                <th>Ativo</th>
+                <th>Origem</th>
+                <th>Computadores vinculados</th>
+                <th>Grupos de acesso</th>
+                <th>Criado em</th>
+                <th>Atualizado em</th>
+                <th>Último login</th>
+                <th>Ações</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for usuario in usuarios %}
+            {% set tipo = usuario.tipo_usuario or 'sistema' %}
+            {% set perfil_filtro = usuario.perfil if tipo == 'sistema' else 'sem_acesso' %}
+            <tr class="usuario-row" data-user-type="{{ tipo }}" data-user-profile="{{ perfil_filtro }}"
+                data-user-active="{{ 1 if usuario.ativo else 0 }}" data-user-origin="{{ (usuario.origem or '')|lower }}"
+                data-user-groups="{% for grupo in usuario.grupos_acesso %}{{ grupo.id }}|{% endfor %}"
+                data-user-group-count="{{ usuario.grupos_acesso_count }}"
+                data-user-computer-count="{{ usuario.computadores_vinculados_count }}"
+                data-user-search="{{ (usuario.username ~ ' ' ~ (usuario.nome or '') ~ ' ' ~ (usuario.origem or '') ~ ' ' ~ (usuario.computador_host or '') ~ ' ' ~ perfil_filtro)|lower }} {% for vinculo in usuario.computadores_vinculados %}{{ (vinculo.computador_host or '')|lower }} {{ (vinculo.computador_nome or '')|lower }} {{ (vinculo.nome_atual or '')|lower }} {% endfor %}{% for grupo in usuario.grupos_acesso %}{{ grupo.nome|lower }} {% endfor %}">
+                <td>{{ usuario.username }}</td>
+                <td>{{ usuario.nome or '-' }}</td>
+                <td><span class="status-pill status-{{ 'ok' if tipo == 'sistema' else 'unknown' }}">{{ 'Sistema' if tipo
+                        == 'sistema' else 'Computador' }}</span></td>
+                <td>
+                    {% if tipo == 'sistema' %}
+                    <span class="status-pill status-{{ 'ok' if usuario.perfil == 'admin' else 'unknown' }}">{{
+                        usuario.perfil }}</span>
+                    {% else %}
+                    <span class="muted-text">Sem acesso</span>
+                    {% endif %}
+                </td>
+                <td>{{ 'Sim' if usuario.ativo else 'Não' }}</td>
+                <td>{{ usuario.origem or '-' }}</td>
+                <td>
+                    {% if usuario.computadores_vinculados_count %}
+                    <div class="linked-computers-cell">
+                        <div>
+                            <strong>{{ usuario.computadores_vinculados_count }}</strong>
+                            <span class="muted-text">computador(es)</span><br>
+                            <small class="muted-text linked-computers-list">
+                                {% for vinculo in usuario.computadores_vinculados[:3] %}
+                                {{ vinculo.nome_atual or vinculo.computador_nome or vinculo.computador_host }}{% if not
+                                loop.last %}, {% endif %}
+                                {% endfor %}
+                                {% if usuario.computadores_vinculados_count > 3 %}... +{{
+                                usuario.computadores_vinculados_count - 3 }}{% endif %}
+                            </small>
+                        </div>
+                        <span class="hover-popover-wrapper">
+                            <button class="mini-info-button" type="button">Ver</button>
+                            <span class="hover-popover">
+                                {% for vinculo in usuario.computadores_vinculados %}
+                                <span>
+                                    {% if vinculo.computador_id %}
+                                    <a href="{{ url_for('computador_detalhes', pc_id=vinculo.computador_id) }}"
+                                        data-user-return-link="1">{{ vinculo.nome_atual or vinculo.computador_nome or
+                                        vinculo.computador_host }}</a>
+                                    {% else %}
+                                    {{ vinculo.computador_nome or vinculo.computador_host }}
+                                    {% endif %}
+                                </span>
+                                {% endfor %}
+                            </span>
+                        </span>
+                    </div>
+                    {% else %}
+                    {{ usuario.computador_host or '-' }}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if usuario.grupos_acesso_count %}
+                    {% for grupo in usuario.grupos_acesso %}
+                    <span class="status-pill status-{{ 'ok' if grupo.ativo else 'disabled' }}">{{ grupo.nome }}</span>{%
+                    if not loop.last %}<br>{% endif %}
+                    {% endfor %}
+                    {% elif tipo == 'sistema' and usuario.perfil == 'visualizador' %}
+                    <span class="muted-text">Sem grupo</span>
+                    {% else %}
+                    <span class="muted-text">-</span>
+                    {% endif %}
+                </td>
+                <td>{{ usuario.criado_em or '-' }}</td>
+                <td>{{ usuario.atualizado_em or '-' }}</td>
+                <td>{{ usuario.ultimo_login or '-' }}</td>
+                <td class="row-actions row-actions-compact">
+                    <a href="{{ url_for('usuario_editar', user_id=usuario.id) }}" data-user-return-link="1">Editar</a>
+                    {% if tipo != 'sistema' %}<span class="muted-text">Sem acesso</span>{% endif %}
+                    {% if usuario.id != current_user.id %}
+                    <form method="post" action="{{ url_for('usuario_excluir', user_id=usuario.id) }}"
+                        onsubmit="return confirm('Excluir este usuário?')">
+                        <button type="submit">Excluir</button>
+                    </form>
+                    {% else %}
+                    <span class="muted-text">Usuário atual</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="12">Nenhum usuário cadastrado.</td>
+            </tr>
+            {% endfor %}
+            <tr id="usuariosSemResultado" hidden>
+                <td colspan="12">Nenhum usuário encontrado para os filtros selecionados.</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+<script src="{{ url_for('static', filename='js/usuarios.js') }}"></script>
+{% endblock %}

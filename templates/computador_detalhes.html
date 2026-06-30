@@ -1,0 +1,359 @@
+{% extends "base.html" %}
+{% set title = "Detalhes - " ~ pc.nome %}
+
+{% block content %}
+{% set info = status_info(pc.status, pc.vnc_status, pc.ativo, pc.ping_ativo) %}
+<section class="page-title">
+    <div>
+        <h1>{{ pc.nome }}</h1>
+        <p>Detalhes do computador monitorado e histórico recente.</p>
+    </div>
+    <div class="actions wrap-actions">
+        <a class="button secondary" href="{{ url_for('vnc', pc_id=pc.id) }}" target="_blank">Abrir tela</a>
+        <form method="post" action="{{ url_for('reiniciar_vnc', pc_id=pc.id) }}">
+            <button class="button ghost" type="submit">Reiniciar conexão VNC</button>
+        </form>
+        <form class="js-check-form" method="post" action="{{ url_for('computador_testar', pc_id=pc.id) }}"
+            data-api-url="{{ url_for('api_check', pc_id=pc.id) }}">
+            <button class="button ghost" type="submit">Testar agora</button>
+        </form>
+        <a class="button ghost" href="{{ url_for('computador_editar', pc_id=pc.id, return_to=return_to) }}">Editar</a>
+        <a class="button ghost" href="{{ return_to }}">Voltar</a>
+    </div>
+</section>
+
+<div id="toastArea" class="toast-area"></div>
+
+<section class="summary-grid detail-summary">
+    <div class="summary-card {{ info.severity }}"><span>Status atual</span><strong class="combined-status">{{ info.label
+            }}</strong></div>
+    <div class="summary-card"><span>Último check</span><strong class="ultimo-check">{{ pc.ultimo_check or '-'
+            }}</strong></div>
+    <div class="summary-card"><span>Último online</span><strong class="ultimo-online">{{ pc.ultimo_online or '-'
+            }}</strong></div>
+    <div class="summary-card"><span>Destino usado</span><strong>{{ pc.host or pc.ip or '-' }}</strong></div>
+</section>
+
+<section class="detail-grid">
+    <article class="detail-card">
+        <div class="detail-card-heading">
+            <h2>Dados do computador</h2>
+            <button class="copy-inline-button copy-all-button js-copy-computer" type="button"
+                data-copy-label="Identificação completa"
+                data-copy-value="Nome: {{ pc.nome }} | Host: {{ pc.host or '-' }} | IP: {{ pc.ip or '-' }}">
+                Copiar tudo
+            </button>
+        </div>
+        <dl class="detail-list">
+            <div>
+                <dt class="field-title-row">
+                    <span>Nome</span>
+                    <button class="copy-inline-button js-copy-computer" type="button" data-copy-label="Nome"
+                        data-copy-value="{{ pc.nome }}">Copiar</button>
+                </dt>
+                <dd>{{ pc.nome }}</dd>
+            </div>
+            <div>
+                <dt class="field-title-row">
+                    <span>Host/Nome do PC</span>
+                    {% if pc.host %}
+                    <button class="copy-inline-button js-copy-computer" type="button" data-copy-label="Host"
+                        data-copy-value="{{ pc.host }}">Copiar</button>
+                    {% endif %}
+                </dt>
+                <dd>{{ pc.host or '-' }}</dd>
+            </div>
+            <div>
+                <dt class="field-title-row">
+                    <span>IP</span>
+                    {% if pc.ip %}
+                    <button class="copy-inline-button js-copy-computer" type="button" data-copy-label="IP"
+                        data-copy-value="{{ pc.ip }}">Copiar</button>
+                    {% endif %}
+                </dt>
+                <dd>{{ pc.ip or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Setor</dt>
+                <dd>{{ pc.setor }}</dd>
+            </div>
+            <div>
+                <dt>Célula</dt>
+                <dd>{{ pc.celula or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Sistema operacional</dt>
+                <dd>{{ pc.sistema_operacional or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Tipo de dispositivo</dt>
+                <dd>{{ pc.tipo_dispositivo or 'Não informado' }}</dd>
+            </div>
+            <div>
+                <dt>Criticidade</dt>
+                <dd>{{ pc.criticidade or 'Normal' }}</dd>
+            </div>
+            <div>
+                <dt>Porta UltraVNC</dt>
+                <dd>{{ pc.porta_vnc }}</dd>
+            </div>
+            <div>
+                <dt>Ping automático</dt>
+                <dd>{{ 'Ativado' if pc.ping_ativo else 'Desativado' }}</dd>
+            </div>
+            <div>
+                <dt>Credencial UltraVNC</dt>
+                <dd>{{ vnc_slot_cache.label }}</dd>
+            </div>
+            <div>
+                <dt>Situação da credencial</dt>
+                <dd>{{ vnc_slot_cache.status }}</dd>
+            </div>
+            <div>
+                <dt>Última validação VNC</dt>
+                <dd>{{ vnc_slot_cache.validated_at or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Falhas consecutivas da credencial</dt>
+                <dd>{{ vnc_slot_cache.failures }} de {{ vnc_slot_cache.max_failures }}</dd>
+            </div>
+            <div>
+                <dt>Última recusa da credencial</dt>
+                <dd>{{ vnc_slot_cache.last_failure or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Motivo da última recusa</dt>
+                <dd>{{ vnc_slot_cache.last_error or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Responsáveis</dt>
+                <dd>{{ pc.responsavel or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Ativo</dt>
+                <dd>{{ 'Sim' if pc.ativo else 'Não' }}</dd>
+            </div>
+            <div>
+                <dt>Criado em</dt>
+                <dd>{{ pc.criado_em or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Atualizado em</dt>
+                <dd>{{ pc.atualizado_em or '-' }}</dd>
+            </div>
+        </dl>
+
+        <div class="computer-responsibles-detail-heading">
+            <h3>Responsáveis pelo computador</h3>
+            <span>{{ responsaveis_vinculados|length }}</span>
+        </div>
+        {% if responsaveis_vinculados %}
+        <div class="computer-responsibles-detail-list">
+            {% for usuario in responsaveis_vinculados %}
+            <a class="computer-responsible-detail-item"
+                href="{{ url_for('usuario_editar', user_id=usuario.id, return_to=current_detail_url) }}">
+                <span>
+                    <strong>{{ usuario.nome or usuario.username }}</strong>
+                    <small>
+                        {{ usuario.username }} ·
+                        {% if (usuario.tipo_usuario or 'sistema') == 'sistema' %}
+                        Sistema · {{ 'Administrador' if usuario.perfil == 'admin' else 'Visualizador' }}
+                        {% else %}
+                        {{ usuario.origem or 'Inventário TI' }}
+                        {% endif %}
+                    </small>
+                </span>
+                <span class="status-pill {{ 'status-ok' if usuario.ativo else 'status-disabled' }}">
+                    {{ 'Ativo' if usuario.ativo else 'Inativo' }}
+                </span>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted-text computer-responsibles-empty">Nenhum responsável cadastrado para este computador.</p>
+        {% endif %}
+
+        <h3>Dados do Inventário TI</h3>
+        <dl class="detail-list inventory-detail-list">
+            <div>
+                <dt>Usuário logado</dt>
+                <dd>{{ pc.usuario_logado or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Nome do usuário</dt>
+                <dd>{{ pc.usuario_nome_completo or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Fabricante</dt>
+                <dd>{{ pc.fabricante or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Modelo</dt>
+                <dd>{{ pc.modelo or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Número de série</dt>
+                <dd>{{ pc.numero_serie or '-' }}</dd>
+            </div>
+            <div>
+                <dt>MAC</dt>
+                <dd>{{ pc.mac or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Velocidade de rede</dt>
+                <dd>{{ pc.velocidade_rede or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Placa de rede</dt>
+                <dd>{{ pc.placa_rede or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Versão do SO</dt>
+                <dd>{{ pc.versao_so or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Instalação do SO</dt>
+                <dd>{{ pc.data_instalacao_so or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Último boot</dt>
+                <dd>{{ pc.ultimo_boot or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Processador</dt>
+                <dd>{{ pc.processador or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Placa de vídeo</dt>
+                <dd>{{ pc.placa_video or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Monitores</dt>
+                <dd>{{ pc.monitores or '-' }}</dd>
+            </div>
+            <div>
+                <dt>RAM total</dt>
+                <dd>{{ pc.total_gb_ram or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Tipo armazenamento</dt>
+                <dd>{{ pc.tipo_armazenamento or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Disco C total</dt>
+                <dd>{{ pc.disco_c_total_gb or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Disco C livre</dt>
+                <dd>{{ pc.disco_c_livre_gb or '-' }}</dd>
+            </div>
+            <div>
+                <dt>Última importação</dt>
+                <dd>{{ pc.ultima_importacao_inventario or '-' }}</dd>
+            </div>
+        </dl>
+
+        {% if pc.observacao %}
+        <h3>Observação</h3>
+        <p class="detail-observation">{{ pc.observacao }}</p>
+        {% endif %}
+    </article>
+
+    <article class="detail-card">
+        <h2>Histórico recente</h2>
+        <div class="table-wrap compact-table">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Tipo</th>
+                        <th>Descrição</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for evento in eventos %}
+                    <tr>
+                        <td>{{ evento.criado_em }}</td>
+                        <td>{{ evento.tipo }}</td>
+                        <td>{{ evento.descricao }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="3">Sem eventos registrados para este computador.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </article>
+</section>
+
+<section class="detail-card ping-history-card">
+    <div class="detail-card-heading">
+        <div>
+            <h2>Coleta de ping — últimas {{ ping_summary.hours }}h</h2>
+            <p class="muted-text">Amostras da coleta contínua independente do ciclo de status e dos testes manuais.</p>
+        </div>
+        <div class="actions no-margin">
+            <span
+                class="status-pill {{ 'status-ok' if ping_summary.loss_percent == 0 and ping_summary.sent else ('status-warning' if ping_summary.loss_percent < 10 else 'status-critical') }}">
+                {{ 'Sem amostras' if not ping_summary.sent else (ping_summary.loss_percent ~ '% de perda') }}
+            </span>
+            <a class="button ghost small-button" href="{{ url_for('relatorio_ping', computador_id=pc.id) }}">Qualidade do ping</a>
+            <a class="button ghost small-button" href="{{ url_for('relatorio_disponibilidade', computador_id=pc.id) }}">Disponibilidade</a>
+        </div>
+    </div>
+
+    <div class="summary-grid ping-summary-grid">
+        <div class="summary-card"><span>Enviados</span><strong>{{ ping_summary.sent }}</strong></div>
+        <div class="summary-card ok"><span>Recebidos</span><strong>{{ ping_summary.received }}</strong></div>
+        <div class="summary-card {{ 'critical' if ping_summary.lost else '' }}"><span>Perdidos</span><strong>{{
+                ping_summary.lost }}</strong></div>
+        <div class="summary-card"><span>Latência média</span><strong>{{ (ping_summary.latency_avg ~ ' ms') if
+                ping_summary.latency_avg is not none else '-' }}</strong></div>
+        <div class="summary-card"><span>Latência mínima</span><strong>{{ (ping_summary.latency_min ~ ' ms') if
+                ping_summary.latency_min is not none else '-' }}</strong></div>
+        <div class="summary-card"><span>Latência máxima</span><strong>{{ (ping_summary.latency_max ~ ' ms') if
+                ping_summary.latency_max is not none else '-' }}</strong></div>
+    </div>
+
+    <div class="table-wrap compact-table ping-samples-table">
+        <table>
+            <thead>
+                <tr>
+                    <th>Data</th>
+                    <th>Origem</th>
+                    <th>Destino</th>
+                    <th>Resultado</th>
+                    <th>Latência</th>
+                    <th>Motivo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sample in ping_samples %}
+                <tr>
+                    <td>{{ sample.criado_em }}</td>
+                    <td>{{ 'Contínuo' if sample.origem == 'continuo' else ('Automático' if sample.origem == 'automatico'
+                        else 'Manual') }}</td>
+                    <td>{{ sample.endereco or '-' }}</td>
+                    <td>
+                        <span class="status-pill {{ 'status-ok' if sample.pacotes_recebidos else 'status-critical' }}">
+                            {{ 'Recebido' if sample.pacotes_recebidos else 'Perdido' }}
+                        </span>
+                    </td>
+                    <td>{{ (sample.latencia_ms|round(2) ~ ' ms') if sample.latencia_ms is not none else '-' }}</td>
+                    <td>{{ sample.falha_detalhe or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6">Ainda não há amostras de ping para este computador.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<script src="{{ url_for('static', filename='js/computador_copy.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

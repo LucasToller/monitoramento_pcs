@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% set title = "Computadores - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Computadores</h1>
+        <p>Cadastro dos PCs produção/administrativos monitorados.</p>
+    </div>
+    <div class="actions wrap-actions no-margin computers-page-actions">
+        <details class="export-menu" id="computerExportMenu">
+            <summary class="button ghost">Exportar</summary>
+            <form class="export-panel" id="computerExportForm" method="get">
+                <div class="export-panel-heading">
+                    <div>
+                        <strong>Colunas do relatório</strong>
+                        <span>Os filtros atuais serão aplicados automaticamente.</span>
+                    </div>
+                    <div class="export-presets" aria-label="Atalhos de seleção de colunas">
+                        <button type="button" data-export-preset="default">Padrão</button>
+                        <button type="button" data-export-preset="pdf">PDF compacto</button>
+                        <button type="button" data-export-preset="inventory">Inventário</button>
+                        <button type="button" data-export-preset="all">Todos</button>
+                    </div>
+                </div>
+                <div class="export-column-grid">
+                    {% for key, label, width, group in export_columns %}
+                    <label class="export-column-option">
+                        <input type="checkbox" name="columns" value="{{ key }}" data-export-group="{{ group }}" {% if
+                            key in export_default_keys %}checked{% endif %}>
+                        <span>{{ label }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                <input type="hidden" name="q" data-export-filter="q">
+                <input type="hidden" name="categoria" data-export-filter="categoria">
+                <input type="hidden" name="setor" data-export-filter="setor">
+                <input type="hidden" name="status" data-export-filter="status">
+                <input type="hidden" name="tipo_dispositivo" data-export-filter="tipo_dispositivo">
+                <input type="hidden" name="ordem" data-export-filter="ordem">
+                <div class="export-panel-footer">
+                    <span id="computerExportCount">0 colunas selecionadas</span>
+                    <div class="actions no-margin">
+                        <button class="button ghost" type="submit"
+                            formaction="{{ url_for('computadores_exportar', fmt='csv') }}">CSV</button>
+                        <button class="button ghost" type="submit"
+                            formaction="{{ url_for('computadores_exportar', fmt='xlsx') }}">XLSX</button>
+                        <button class="button" type="submit"
+                            formaction="{{ url_for('computadores_exportar', fmt='pdf') }}">PDF</button>
+                    </div>
+                </div>
+            </form>
+        </details>
+        <a class="button ghost" href="{{ url_for('relatorio_ping') }}">Qualidade do Ping</a>
+        <a class="button ghost" href="{{ url_for('relatorio_disponibilidade') }}">Disponibilidade</a>
+        <a class="button ghost" href="{{ url_for('computadores_importar') }}">Importar Inventário</a>
+        <a class="button" href="{{ url_for('computador_novo') }}" data-return-link="1">+ Novo computador</a>
+    </div>
+</section>
+
+<section class="summary-grid">
+    <div class="summary-card"><span>Total filtrado</span><strong id="summaryTotal">{{ counts.total }}</strong></div>
+    <div class="summary-card ok"><span>Online / VNC OK</span><strong id="summaryOk">{{ counts.ok }}</strong></div>
+    <div class="summary-card warning"><span>VNC falhando</span><strong id="summaryWarning">{{ counts.warning }}</strong>
+    </div>
+    <div class="summary-card critical"><span>Offline</span><strong id="summaryCritical">{{ counts.critical }}</strong>
+    </div>
+</section>
+
+<div class="filters filter-toolbar computers-filter-toolbar">
+    <input id="filterText" class="filter-search" type="search"
+        placeholder="Buscar por nome, host, IP, setor, célula, SO, tipo ou responsável...">
+
+    <select id="filterCategoria" class="filter-select">
+        <option value="">Todas as categorias</option>
+        {% for categoria in categorias %}
+        <option value="{{ categoria|lower }}">{{ categoria }}</option>
+        {% endfor %}
+    </select>
+
+    <select id="filterSetor" class="filter-select">
+        <option value="">Todos os setores</option>
+        {% for setor in setores %}
+        <option value="{{ setor|lower }}">{{ setor }}</option>
+        {% endfor %}
+    </select>
+
+    <select id="filterStatus" class="filter-select">
+        <option value="">Todos os status</option>
+        <option value="critical">Offline</option>
+        <option value="warning">Online / VNC indisponível</option>
+        <option value="ok">Online / VNC OK</option>
+        <option value="unknown">Sem check ainda</option>
+        <option value="disabled">Desativado</option>
+    </select>
+
+    <select id="filterTipoDispositivo" class="filter-select">
+        <option value="">Todos os tipos</option>
+        {% for item in tipos_dispositivo %}
+        <option value="{{ item|lower }}">{{ item }}</option>
+        {% endfor %}
+    </select>
+
+    <select id="filterOrdem" class="filter-select-wide">
+        <option value="problemas">Problemas primeiro</option>
+        <option value="criticos">Críticos primeiro</option>
+        <option value="az">Ordem alfabética A-Z</option>
+        <option value="za">Ordem alfabética Z-A</option>
+        <option value="setor">Setor</option>
+        <option value="categoria">Categoria</option>
+        <option value="sistema">Sistema operacional</option>
+        <option value="check_recente">Último check mais recente</option>
+        <option value="check_antigo">Último check mais antigo</option>
+    </select>
+
+    <div class="filter-actions">
+        <button id="clearTableFilters" class="button ghost" type="button">Limpar</button>
+    </div>
+</div>
+
+<div class="table-wrap">
+    <table id="computadoresTable">
+        <thead>
+            <tr>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="nome" title="Ordenar por Nome">Nome<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="host" title="Ordenar por Host">Host<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="ip" title="Ordenar por IP">IP<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="categoria" title="Ordenar por Categoria">Categoria<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="setor" title="Ordenar por Setor">Setor<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="celula" title="Ordenar por Célula/Local">Célula/Local<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="sistema" title="Ordenar por SO">SO<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="tipoDispositivo" title="Ordenar por Tipo de dispositivo">Tipo<span
+                            class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="criticidade" title="Ordenar por Criticidade">Criticidade<span
+                            class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="porta" title="Ordenar por Porta VNC">Porta VNC<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="status" title="Ordenar por Status">Status<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="ultimoCheck" title="Ordenar por Último check">Último check<span
+                            class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th class="sortable-header" aria-sort="none"><button class="sortable-header-button" type="button"
+                        data-sort-key="ativo" title="Ordenar por Ativo">Ativo<span class="sort-indicator"
+                            aria-hidden="true"></span></button></th>
+                <th>Ações</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for pc in computadores %}
+            {% set info = status_info(pc.status, pc.vnc_status, pc.ativo, pc.ping_ativo) %}
+            {% set categoria = pc.categoria or "Produção" %}
+            <tr data-computer-row="1"
+                data-search="{{ (pc.nome ~ ' ' ~ (pc.host or '') ~ ' ' ~ (pc.ip or '') ~ ' ' ~ categoria ~ ' ' ~ pc.setor ~ ' ' ~ (pc.celula or '') ~ ' ' ~ (pc.sistema_operacional or '') ~ ' ' ~ (pc.tipo_dispositivo or '') ~ ' ' ~ (pc.responsavel or ''))|lower }}"
+                data-nome="{{ pc.nome }}" data-host="{{ pc.host or '' }}" data-ip="{{ pc.ip or '' }}"
+                data-status="{{ info.severity }}" data-categoria="{{ categoria }}" data-setor="{{ pc.setor }}"
+                data-celula="{{ pc.celula or '' }}" data-sistema="{{ pc.sistema_operacional or '' }}"
+                data-tipo-dispositivo="{{ pc.tipo_dispositivo or 'Não informado' }}"
+                data-criticidade="{{ pc.criticidade or 'Normal' }}" data-porta="{{ pc.porta_vnc }}"
+                data-ultimo-check="{{ pc.ultimo_check or '' }}" data-ativo="{{ 1 if pc.ativo else 0 }}">
+                <td>{{ pc.nome }}</td>
+                <td>{{ pc.host or "-" }}</td>
+                <td>{{ pc.ip or "-" }}</td>
+                <td>{{ categoria }}</td>
+                <td>{{ pc.setor }}</td>
+                <td>{{ pc.celula or "-" }}</td>
+                <td>{{ pc.sistema_operacional or "-" }}</td>
+                <td>{{ pc.tipo_dispositivo or "Não informado" }}</td>
+                <td>{{ pc.criticidade or "Normal" }}</td>
+                <td>{{ pc.porta_vnc }}</td>
+                <td><span class="status-pill status-{{ info.severity }}">{{ info.label }}</span></td>
+                <td class="ultimo-check-cell">{{ pc.ultimo_check or "-" }}</td>
+                <td>{{ "Sim" if pc.ativo else "Não" }}</td>
+                <td class="row-actions">
+                    <a href="{{ url_for('computador_detalhes', pc_id=pc.id) }}" data-return-link="1">Detalhes</a>
+                    <a href="{{ url_for('vnc', pc_id=pc.id) }}" target="_blank">Abrir</a>
+                    <form class="js-check-row-form" method="post"
+                        action="{{ url_for('computador_testar', pc_id=pc.id) }}"
+                        data-api-url="{{ url_for('api_check', pc_id=pc.id) }}">
+                        <button type="submit">Testar</button>
+                    </form>
+                    <form method="post" action="{{ url_for('reiniciar_vnc', pc_id=pc.id) }}">
+                        <button type="submit">Reiniciar VNC</button>
+                    </form>
+                    <a href="{{ url_for('computador_editar', pc_id=pc.id) }}" data-return-link="1">Editar</a>
+                    <form method="post" action="{{ url_for('computador_excluir', pc_id=pc.id) }}"
+                        onsubmit="return confirm('Remover este computador?')">
+                        <button type="submit">Excluir</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="14">Nenhum computador cadastrado.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<div id="toastArea" class="toast-area"></div>
+
+<script id="computerExportConfig" type="application/json">{{ {
+    "default": export_default_keys,
+    "pdf": export_pdf_keys,
+    "inventory": export_inventory_keys
+}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/computadores.js') }}"></script>
+{% endblock %}

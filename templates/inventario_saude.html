@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% set title = "Saúde Técnica do Inventário - " ~ app_title %}
+
+{% macro severity_badge(value) -%}
+{% set css = 'error' if value in ['Crítica', 'Alta'] else ('warning' if value == 'Média' else 'ok') %}
+<span class="badge {{ css }}">{{ value }}</span>
+{%- endmacro %}
+
+{% macro state_badge(value) -%}
+<span class="badge {{ 'warning' if value == 'aberta' else 'ok' }}">{{ 'Aberta' if value == 'aberta' else 'Resolvida'
+    }}</span>
+{%- endmacro %}
+
+{% block content %}
+<section class="page-title inventory-page-title">
+    <div>
+        <h1>Saúde Técnica do Inventário</h1>
+        <p>Diagnósticos preditivos com base em armazenamento, memória, inicialização, tempo ligado e qualidade da
+            coleta.</p>
+    </div>
+    <div class="actions">
+        <a class="button ghost" href="{{ url_for('inventario') }}">Voltar ao Inventário</a>
+        <a class="button ghost" href="{{ url_for('inventario_aprovacoes') }}">Aprovações{% if resumo.pendentes_aprovacao
+            %} ({{ resumo.pendentes_aprovacao }}){% endif %}</a>
+        <form method="post" action="{{ url_for('inventario_saude_reavaliar') }}">
+            <button class="button" type="submit">Reavaliar agora</button>
+        </form>
+    </div>
+</section>
+
+<div class="summary-grid inventory-health-summary">
+    <a class="summary-card {{ 'warning' if resumo.aberta else 'ok' }}"
+        href="{{ url_for('inventario_saude', estado='aberta') }}">
+        <span>Ocorrências abertas</span><strong>{{ resumo.aberta }}</strong>
+    </a>
+    <a class="summary-card {{ 'warning' if resumo.alta_critica else 'ok' }}"
+        href="{{ url_for('inventario_saude', estado='aberta', severidade='alta_critica') }}">
+        <span>Alta ou crítica</span><strong>{{ resumo.alta_critica }}</strong>
+    </a>
+    <a class="summary-card" href="{{ url_for('inventario_saude', estado='aberta', regra='disco_baixo') }}">
+        <span>Pouco armazenamento</span><strong>{{ resumo.regras.get('disco_baixo', 0) }}</strong>
+    </a>
+    <a class="summary-card" href="{{ url_for('inventario_saude', estado='aberta', regra='inicializacao_lenta') }}">
+        <span>Inicialização lenta</span><strong>{{ resumo.regras.get('inicializacao_lenta', 0) }}</strong>
+    </a>
+    <a class="summary-card" href="{{ url_for('inventario_saude', estado='aberta', regra='inventario_atrasado') }}">
+        <span>Inventário atrasado</span><strong>{{ resumo.regras.get('inventario_atrasado', 0) }}</strong>
+    </a>
+    <a class="summary-card {{ 'warning' if resumo.pendentes_aprovacao else 'ok' }}"
+        href="{{ url_for('inventario_aprovacoes') }}">
+        <span>Aguardando aprovação</span><strong>{{ resumo.pendentes_aprovacao }}</strong>
+    </a>
+</div>
+
+<details class="form-card inventory-health-settings" {% if not resumo.aberta %}open{% endif %}>
+    <summary>
+        <span><strong>Configuração das regras</strong><small>Limites e severidades aplicados após cada
+                coleta.</small></span>
+        <span class="badge {{ 'ok' if configuracao.ativo else 'warning' }}">{{ 'Ativa' if configuracao.ativo else
+            'Desativada' }}</span>
+    </summary>
+    <form method="post" action="{{ url_for('inventario_saude_configuracao') }}">
+        <label class="check inventory-health-master-toggle">
+            <input type="checkbox" name="ativo" {% if configuracao.ativo %}checked{% endif %}>
+            Ativar avaliação automática de saúde técnica
+        </label>
+
+        <div class="inventory-health-rules-grid">
+            <article class="inventory-health-rule-card">
+                <label class="check"><input type="checkbox" name="regra_disco_ativo" {% if
+                        configuracao.regra_disco_ativo %}checked{% endif %}> Pouco espaço livre em disco</label>
+                <div class="form-grid compact">
+                    <label>Mínimo livre (GB)<input type="number" step="0.1" min="0" name="disco_livre_min_gb"
+                            value="{{ configuracao.disco_livre_min_gb }}"></label>
+                    <label>Mínimo livre (%)<input type="number" step="0.1" min="0" max="100" name="disco_livre_min_pct"
+                            value="{{ configuracao.disco_livre_min_pct }}"></label>
+                    <label>Severidade<select name="severidade_disco">{% for s in severidades %}<option value="{{ s }}"
+                                {% if configuracao.severidade_disco==s %}selected{% endif %}>{{ s }}</option>{% endfor
+                            %}</select></label>
+                </div>
+            </article>
+
+            <article class="inventory-health-rule-card">
+                <label class="check"><input type="checkbox" name="regra_memoria_ativo" {% if
+                        configuracao.regra_memoria_ativo %}checked{% endif %}> Memória abaixo do mínimo</label>
+                <div class="form-grid compact">
+                    <label>Mínimo (GB)<input type="number" step="0.1" min="0" name="memoria_min_gb"
+                            value="{{ configuracao.memoria_min_gb }}"></label>
+                    <label>Severidade<select name="severidade_memoria">{% for s in severidades %}<option value="{{ s }}"
+                                {% if configuracao.severidade_memoria==s %}selected{% endif %}>{{ s }}</option>{% endfor
+                            %}</select></label>
+                </div>
+            </article>
+
+            <article class="inventory-health-rule-card">
+                <label class="check"><input type="checkbox" name="regra_inicializacao_ativo" {% if
+                        configuracao.regra_inicializacao_ativo %}checked{% endif %}> Inicialização lenta</label>
+                <div class="form-grid compact">
+                    <label>Máximo (segundos)<input type="number" min="1" name="inicializacao_max_segundos"
+                            value="{{ configuracao.inicializacao_max_segundos }}"></label>
+                    <label>Severidade<select name="severidade_inicializacao">{% for s in severidades %}<option
+                                value="{{ s }}" {% if configuracao.severidade_inicializacao==s %}selected{% endif %}>{{
+                                s }}</option>{% endfor %}</select></label>
+                </div>
+            </article>
+
+            <article class="inventory-health-rule-card">
+                <label class="check"><input type="checkbox" name="regra_tempo_ligado_ativo" {% if
+                        configuracao.regra_tempo_ligado_ativo %}checked{% endif %}> Tempo ligado excessivo</label>
+                <div class="form-grid compact">
+                    <label>Máximo (dias)<input type="number" min="1" name="tempo_ligado_max_dias"
+                            value="{{ configuracao.tempo_ligado_max_dias }}"></label>
+                    <label>Severidade<select name="severidade_tempo_ligado">{% for s in severidades %}<option
+                                value="{{ s }}" {% if configuracao.severidade_tempo_ligado==s %}selected{% endif %}>{{ s
+                                }}</option>{% endfor %}</select></label>
+                </div>
+            </article>
+
+            <article class="inventory-health-rule-card">
+                <label class="check"><input type="checkbox" name="regra_inventario_ativo" {% if
+                        configuracao.regra_inventario_ativo %}checked{% endif %}> Inventário desatualizado</label>
+                <div class="form-grid compact">
+                    <label>Máximo sem coleta (dias)<input type="number" min="1" name="inventario_max_dias"
+                            value="{{ configuracao.inventario_max_dias }}"></label>
+                    <label>Severidade<select name="severidade_inventario">{% for s in severidades %}<option
+                                value="{{ s }}" {% if configuracao.severidade_inventario==s %}selected{% endif %}>{{ s
+                                }}</option>{% endfor %}</select></label>
+                </div>
+            </article>
+
+            <article class="inventory-health-rule-card inventory-health-rule-wide">
+                <label class="check"><input type="checkbox" name="regra_so_ativo" {% if configuracao.regra_so_ativo
+                        %}checked{% endif %}> Sistema operacional fora do padrão</label>
+                <div class="form-grid compact">
+                    <label class="span-2">Sistemas permitidos, um por linha<textarea name="sistemas_permitidos" rows="3"
+                            placeholder="Windows 10&#10;Windows 11">{{ configuracao.sistemas_permitidos_texto }}</textarea></label>
+                    <label>Severidade<select name="severidade_so">{% for s in severidades %}<option value="{{ s }}" {%
+                                if configuracao.severidade_so==s %}selected{% endif %}>{{ s }}</option>{% endfor
+                            %}</select></label>
+                </div>
+            </article>
+
+            <article class="inventory-health-rule-card">
+                <label class="check"><input type="checkbox" name="regra_dados_ausentes_ativo" {% if
+                        configuracao.regra_dados_ausentes_ativo %}checked{% endif %}> Dados técnicos ausentes</label>
+                <div class="form-grid compact">
+                    <label>Severidade<select name="severidade_dados_ausentes">{% for s in severidades %}<option
+                                value="{{ s }}" {% if configuracao.severidade_dados_ausentes==s %}selected{% endif %}>{{
+                                s }}</option>{% endfor %}</select></label>
+                </div>
+            </article>
+        </div>
+        <div class="actions"><button class="button" type="submit">Salvar regras e reavaliar</button></div>
+    </form>
+</details>
+
+<form class="filters inventory-health-filters" method="get" id="inventoryHealthFilters">
+    <label>Buscar<input name="busca" value="{{ filtros.busca }}" placeholder="Computador, regra ou detalhe"
+            autocomplete="off"></label>
+    <label>Estado<select name="estado">
+            <option value="aberta" {% if filtros.estado=='aberta' %}selected{% endif %}>Abertas</option>
+            <option value="resolvida" {% if filtros.estado=='resolvida' %}selected{% endif %}>Resolvidas</option>
+            <option value="todos" {% if filtros.estado=='todos' %}selected{% endif %}>Todas</option>
+        </select></label>
+    <label>Severidade<select name="severidade">
+            <option value="">Todas</option>
+            <option value="alta_critica" {% if filtros.severidade=='alta_critica' %}selected{% endif %}>Alta ou crítica
+            </option>{% for s in severidades %}<option value="{{ s }}" {% if filtros.severidade==s %}selected{% endif
+                %}>{{ s }}</option>{% endfor %}
+        </select></label>
+    <label>Regra<select name="regra">
+            <option value="">Todas</option>{% for key, rule in regras.items() %}<option value="{{ key }}" {% if
+                filtros.regra==key %}selected{% endif %}>{{ rule.nome }}</option>{% endfor %}
+        </select></label>
+    <label>Categoria<select name="categoria">
+            <option value="">Todas</option>{% for item in opcoes.categorias %}<option value="{{ item }}" {% if
+                filtros.categoria==item %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select></label>
+    <label>Setor<select name="setor">
+            <option value="">Todos</option>{% for item in opcoes.setores %}<option value="{{ item }}" {% if
+                filtros.setor==item %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select></label>
+    <label>Criticidade<select name="criticidade">
+            <option value="">Todas</option>{% for item in opcoes.criticidades %}<option value="{{ item }}" {% if
+                filtros.criticidade==item %}selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select></label>
+    <div class="filter-actions">
+        <button class="button ghost" type="submit">Aplicar</button>
+        <a class="button ghost" href="{{ url_for('inventario_saude') }}">Limpar</a>
+        <a class="button ghost"
+            href="{{ url_for('inventario_saude_exportar', fmt='csv', busca=filtros.busca, estado=filtros.estado, severidade=filtros.severidade, regra=filtros.regra, categoria=filtros.categoria, setor=filtros.setor, criticidade=filtros.criticidade) }}">CSV</a>
+        <a class="button ghost"
+            href="{{ url_for('inventario_saude_exportar', fmt='xlsx', busca=filtros.busca, estado=filtros.estado, severidade=filtros.severidade, regra=filtros.regra, categoria=filtros.categoria, setor=filtros.setor, criticidade=filtros.criticidade) }}">XLSX</a>
+    </div>
+</form>
+
+<form class="detail-card inventory-health-occurrences" method="post" action="{{ url_for('inventario_saude_resolver') }}"
+    id="inventoryHealthOccurrencesForm">
+    <div class="inventory-section-heading">
+        <div>
+            <h2>Ocorrências técnicas</h2>
+            <p>{{ ocorrencias|length }} ocorrência(s) encontrada(s) com os filtros atuais.</p>
+        </div>
+        <button class="button ghost" type="submit" id="inventoryResolveSelected" disabled>Marcar selecionadas como
+            resolvidas</button>
+    </div>
+    <div class="table-scroll">
+        <table class="inventory-health-table">
+            <thead>
+                <tr>
+                    <th class="table-select-column"><input type="checkbox" id="inventoryHealthSelectAll"
+                            aria-label="Selecionar ocorrências abertas"></th>
+                    <th>Computador</th>
+                    <th>Diagnóstico</th>
+                    <th>Severidade</th>
+                    <th>Valor / limite</th>
+                    <th>Detecção</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in ocorrencias %}
+                <tr>
+                    <td class="table-select-column"><input type="checkbox" name="ocorrencia_id" value="{{ item.id }}"
+                            class="inventory-health-checkbox" {% if item.estado !='aberta' %}disabled{% endif %}></td>
+                    <td><a href="{{ url_for('computador_detalhes', pc_id=item.computador_id) }}">{{
+                            item.computador_nome_atual }}</a><small class="table-subtext">{{ item.categoria }} · {{
+                            item.setor }} · {{ item.criticidade }}</small></td>
+                    <td><strong>{{ item.regra_nome }}</strong><small class="table-subtext">{{ item.explicacao }}</small>
+                    </td>
+                    <td>{{ severity_badge(item.severidade) }}</td>
+                    <td><strong>{{ item.valor_encontrado or 'Não informado' }}</strong><small
+                            class="table-subtext">Limite: {{ item.limite_aplicado or '—' }}</small></td>
+                    <td>Primeira: {{ item.primeira_deteccao_em }}<small class="table-subtext">Última: {{
+                            item.ultima_deteccao_em }}</small>{% if item.resolvido_em %}<small
+                            class="table-subtext">Resolvida: {{ item.resolvido_em }}</small>{% endif %}</td>
+                    <td>{{ state_badge(item.estado) }}</td>
+                </tr>
+                {% else %}<tr>
+                    <td colspan="7">Nenhuma ocorrência encontrada.</td>
+                </tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</form>
+
+<div class="inventory-health-insights-grid">
+    <section class="detail-card">
+        <h2>Evolução dos últimos 14 dias</h2>
+        <div class="inventory-trend-list">
+            {% for item in tendencia %}
+            <div><span>{{ item.rotulo }}</span><strong>+{{ item.novas }}</strong><small>-{{ item.resolvidas }}</small>
+            </div>
+            {% endfor %}
+        </div>
+        <p class="table-subtext">“+” representa novas detecções e “-” ocorrências resolvidas.</p>
+    </section>
+
+    <section class="detail-card inventory-distribution-card">
+        <h2>Problemas por setor</h2>
+        {% for item in distribuicao.setores %}<div><span>{{ item.nome }}</span><strong>{{ item.total }}</strong></div>{%
+        else %}<p>Nenhuma ocorrência aberta.</p>{% endfor %}
+    </section>
+
+    <section class="detail-card inventory-distribution-card">
+        <h2>Por categoria e criticidade</h2>
+        <h3>Categorias</h3>
+        {% for item in distribuicao.categorias %}<div><span>{{ item.nome }}</span><strong>{{ item.total }}</strong>
+        </div>{% else %}<p>Nenhuma ocorrência aberta.</p>{% endfor %}
+        <h3>Criticidades</h3>
+        {% for item in distribuicao.criticidades %}<div><span>{{ item.nome }}</span><strong>{{ item.total }}</strong>
+        </div>{% endfor %}
+    </section>
+</div>
+
+<section class="detail-card inventory-collection-failures">
+    <div class="inventory-section-heading">
+        <div>
+            <h2>Falhas recentes de coleta</h2>
+            <p>Últimas falhas individuais registradas durante as execuções do Inventário TI.</p>
+        </div>
+        <span class="badge {{ 'warning' if resumo.execucoes_com_aviso_7d else 'ok' }}">{{ resumo.execucoes_com_aviso_7d
+            }} execução(ões) com aviso em 7 dias</span>
+    </div>
+    <div class="table-scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>Computador</th>
+                    <th>Execução</th>
+                    <th>Data</th>
+                    <th>Detalhes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in falhas_coleta %}<tr>
+                    <td>{{ item.computador }}</td>
+                    <td>#{{ item.execucao_id }} · {{ 'Agendada' if item.origem == 'agendada' else 'Manual' }}</td>
+                    <td>{{ item.finalizado_em or item.solicitado_em }}</td>
+                    <td>{{ item.mensagem or 'Falha sem detalhe.' }}</td>
+                </tr>
+                {% else %}<tr>
+                    <td colspan="4">Nenhuma falha individual registrada.</td>
+                </tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<script src="{{ url_for('static', filename='js/search_utils.js') }}"></script>
+<script src="{{ url_for('static', filename='js/inventario_saude.js') }}"></script>
+{% endblock %}

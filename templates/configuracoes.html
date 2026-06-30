@@ -1,0 +1,517 @@
+{% extends "base.html" %}
+{% set title = "Configurações - " ~ app_title %}
+
+{% block content %}
+<section class="page-title configuration-page-title">
+    <div>
+        <h1>Configurações operacionais</h1>
+        <p>Ajuste parâmetros seguros sem editar o <code>.env</code> e sem reiniciar o servidor.</p>
+    </div>
+</section>
+
+<div class="summary-grid configuration-summary-grid">
+    <article class="summary-card">
+        <span>Parâmetros editáveis</span>
+        <strong>{{ editable_count }}</strong>
+    </article>
+    <article class="summary-card ok">
+        <span>Personalizados no sistema</span>
+        <strong>{{ customized_count }}</strong>
+    </article>
+    <article class="summary-card">
+        <span>Usando padrão do .env</span>
+        <strong>{{ env_count }}</strong>
+    </article>
+    <article class="summary-card warning">
+        <span>Aplicação das alterações</span>
+        <strong class="configuration-summary-text">Imediata</strong>
+    </article>
+</div>
+
+<div class="detail-card configuration-notice-card">
+    <div>
+        <h2>Como os valores são aplicados</h2>
+        <p>Uma configuração personalizada fica armazenada no banco SQLite e passa a ter prioridade sobre o valor do
+            <code>.env</code>. Ao restaurar os padrões, a personalização é removida e o sistema volta a usar o valor do
+            arquivo de ambiente.
+        </p>
+    </div>
+    <span class="badge ok">Sem reinicialização</span>
+</div>
+
+{% set capacity = capacity_dashboard if capacity_dashboard and capacity_dashboard.get('ok') else {} %}
+{% set capacity_server = capacity.get('server', {}) %}
+{% set capacity_wallboard = capacity.get('wallboard', {}) %}
+{% set capacity_vnc = capacity.get('vnc', {}) %}
+{% set capacity_api = capacity.get('api', {}) %}
+{% set capacity_runtime = capacity.get('vnc_runtime', {}) %}
+
+<section class="detail-card capacity-panel" id="capacityPanel"
+    data-endpoint="{{ url_for('api_configuracoes_capacidade') }}">
+    <div class="configuration-section-heading capacity-panel-heading">
+        <div>
+            <div class="capacity-title-row">
+                <h2>Utilização e capacidade do servidor</h2>
+                <span class="capacity-live-indicator" id="capacityLiveIndicator" aria-hidden="true"></span>
+            </div>
+            <p>Acompanhamento em memória das abas, conexões VNC, processos Websockify e atualizações do Wallboard.</p>
+        </div>
+        <div class="capacity-refresh-tools">
+            <span class="badge" id="capacityUpdatedAt">Atualizado: {{ capacity.get('updated_at', 'Indisponível')
+                }}</span>
+            <button class="button ghost small-button" type="button" id="capacityRefreshButton">Atualizar agora</button>
+        </div>
+    </div>
+
+    <div class="capacity-alerts" id="capacityAlerts" {% if not capacity.get('alerts') %}hidden{% endif %}>
+        {% for alert in capacity.get('alerts', []) %}
+        <div class="capacity-alert {{ alert.severity }}">{{ alert.label }}{% if alert.percent is not none %}: {{
+            alert.percent }}%{% endif %}</div>
+        {% endfor %}
+    </div>
+
+    <div class="capacity-summary-grid">
+        <article class="capacity-summary-card">
+            <span>Wallboards ativos</span>
+            <strong id="capActiveTabs">{{ capacity_wallboard.get('active_tabs', 0) }}</strong>
+            <small><span id="capLiveTabs">{{ capacity_wallboard.get('live_tabs', 0) }}</span> ao vivo · <span
+                    id="capPausedTabs">{{ capacity_wallboard.get('paused_tabs', 0) }}</span> pausados</small>
+        </article>
+        <article class="capacity-summary-card">
+            <span>Usuários conectados</span>
+            <strong id="capActiveUsers">{{ capacity_wallboard.get('active_users', 0) }}</strong>
+            <small><span id="capVisibleTabs">{{ capacity_wallboard.get('visible_tabs', 0) }}</span> abas visíveis ·
+                <span id="capHiddenTabs">{{ capacity_wallboard.get('hidden_tabs', 0) }}</span> ocultas</small>
+        </article>
+        <article class="capacity-summary-card">
+            <span>Clientes VNC</span>
+            <strong><span id="capVncClients">{{ capacity_vnc.get('total_clients', 0) }}</span>/<span
+                    id="capVncClientLimit">{{ capacity_vnc.get('client_limit', 0) }}</span></strong>
+            <small><span id="capPendingClients">{{ capacity_vnc.get('pending_clients', 0) }}</span> aguardando
+                inicialização</small>
+        </article>
+        <article class="capacity-summary-card">
+            <span>Proxies Websockify</span>
+            <strong><span id="capProxies">{{ capacity_vnc.get('total_proxies', 0) }}</span>/<span id="capProxyLimit">{{
+                    capacity_vnc.get('proxy_limit', 0) }}</span></strong>
+            <small><span id="capPendingProxies">{{ capacity_vnc.get('pending_proxies', 0) }}</span> em
+                preparação</small>
+        </article>
+        <article class="capacity-summary-card">
+            <span>API do Wallboard</span>
+            <strong><span id="capApiAverage">{{ capacity_api.get('duration_average_ms', 0) }}</span> ms</strong>
+            <small><span id="capApiFailures">{{ capacity_api.get('requests_failed', 0) }}</span> falhas · pico <span
+                    id="capApiPeak">{{ capacity_api.get('requests_active_peak', 0) }}</span></small>
+        </article>
+        <article class="capacity-summary-card">
+            <span>Memória aproximada</span>
+            <strong id="capTotalMemory">{{ capacity_server.get('total_memory', '0 B') }}</strong>
+            <small>Aplicação + processos Websockify gerenciados</small>
+        </article>
+    </div>
+
+    <div class="capacity-meter-grid">
+        <article class="capacity-meter-card">
+            <div class="capacity-meter-heading">
+                <span>Clientes VNC globais</span>
+                <strong id="capClientPercent">{{ capacity_vnc.get('client_percent', 0) }}%</strong>
+            </div>
+            <div class="capacity-meter"><span id="capClientMeter"
+                    class="{{ capacity_vnc.get('client_severity', 'ok') }}"
+                    data-percent="{{ capacity_vnc.get('client_percent', 0) }}"
+                    data-severity="{{ capacity_vnc.get('client_severity', 'ok') }}"></span></div>
+            <small>Ativos e em inicialização em relação ao limite global.</small>
+        </article>
+        <article class="capacity-meter-card">
+            <div class="capacity-meter-heading">
+                <span>Proxies Websockify</span>
+                <strong id="capProxyPercent">{{ capacity_vnc.get('proxy_percent', 0) }}%</strong>
+            </div>
+            <div class="capacity-meter"><span id="capProxyMeter" class="{{ capacity_vnc.get('proxy_severity', 'ok') }}"
+                    data-percent="{{ capacity_vnc.get('proxy_percent', 0) }}"
+                    data-severity="{{ capacity_vnc.get('proxy_severity', 'ok') }}"></span></div>
+            <small>Processos ativos e reservados em relação ao limite.</small>
+        </article>
+        <article class="capacity-meter-card">
+            <div class="capacity-meter-heading">
+                <span>Fila de inicialização</span>
+                <strong id="capQueuePercent">{{ capacity_vnc.get('queue_percent', 0) }}%</strong>
+            </div>
+            <div class="capacity-meter"><span id="capQueueMeter" class="{{ capacity_vnc.get('queue_severity', 'ok') }}"
+                    data-percent="{{ capacity_vnc.get('queue_percent', 0) }}"
+                    data-severity="{{ capacity_vnc.get('queue_severity', 'ok') }}"></span></div>
+            <small><span id="capStartsActive">{{ capacity_vnc.get('starts_active', 0) }}</span>/<span
+                    id="capStartLimit">{{ capacity_vnc.get('start_limit', 0) }}</span> iniciando · <span
+                    id="capStartsWaiting">{{ capacity_vnc.get('starts_waiting', 0) }}</span>/<span id="capQueueLimit">{{
+                    capacity_vnc.get('queue_limit', 0) }}</span> na fila</small>
+        </article>
+    </div>
+
+    <div class="capacity-detail-grid">
+        <article class="capacity-detail-card">
+            <div class="capacity-card-heading">
+                <h3>Abas do Wallboard ativas</h3>
+                <span class="badge"><span id="capExpiredRecently">{{ capacity_wallboard.get('expired_recently', 0)
+                        }}</span> expiradas recentemente</span>
+            </div>
+            <div class="table-scroll capacity-table-scroll">
+                <table class="capacity-table">
+                    <thead>
+                        <tr>
+                            <th>Usuário</th>
+                            <th>Modo</th>
+                            <th>Estado</th>
+                            <th>VNC</th>
+                            <th>Aberta</th>
+                            <th>Heartbeat</th>
+                        </tr>
+                    </thead>
+                    <tbody id="capActiveTabsBody">
+                        {% for tab in capacity_wallboard.get('tabs', []) %}
+                        <tr>
+                            <td>{{ tab.username }}</td>
+                            <td>{{ tab.mode }}</td>
+                            <td><span class="badge {{ tab.state_class }}">{{ tab.state }}</span></td>
+                            <td>{{ tab.vnc_clients }}</td>
+                            <td>{{ tab.open_for }}</td>
+                            <td>há {{ tab.last_seen_for }}</td>
+                        </tr>
+                        {% else %}
+                        <tr class="capacity-empty-row">
+                            <td colspan="6">Nenhuma aba ativa.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </article>
+
+        <article class="capacity-detail-card">
+            <div class="capacity-card-heading">
+                <h3>Servidor e processos</h3><span class="badge ok">Somente consulta</span>
+            </div>
+            <dl class="capacity-definition-list">
+                <div>
+                    <dt>Tempo em execução</dt>
+                    <dd id="capServerUptime">{{ capacity_server.get('uptime', '0s') }}</dd>
+                </div>
+                <div>
+                    <dt>Threads Python ativas</dt>
+                    <dd id="capServerThreads">{{ capacity_server.get('threads_active', 0) }}</dd>
+                </div>
+                <div>
+                    <dt>Threads Waitress</dt>
+                    <dd><span id="capWaitressThreads">{{ capacity_vnc.get('waitress_threads', 0) }}</span> (<span
+                            id="capReservedHttpThreads">{{ capacity_vnc.get('reserved_http_threads', 0) }}</span>
+                        preservadas)</dd>
+                </div>
+                <div>
+                    <dt>Processos gerenciados</dt>
+                    <dd id="capManagedProcesses">{{ capacity_server.get('managed_processes', 1) }}</dd>
+                </div>
+                <div>
+                    <dt>Memória da aplicação</dt>
+                    <dd id="capMainMemory">{{ capacity_server.get('main_memory', '0 B') }}</dd>
+                </div>
+                <div>
+                    <dt>Memória Websockify</dt>
+                    <dd id="capProxyMemory">{{ capacity_server.get('proxy_memory', '0 B') }}</dd>
+                </div>
+            </dl>
+        </article>
+    </div>
+
+    <div class="capacity-detail-grid">
+        <article class="capacity-detail-card">
+            <div class="capacity-card-heading">
+                <h3>Computadores mais visualizados</h3><span class="badge">Clientes VNC ativos</span>
+            </div>
+            <div class="capacity-ranking" id="capTopComputers">
+                {% for item in capacity_vnc.get('top_computers', []) %}
+                <div class="capacity-ranking-row">
+                    <div><strong>{{ item.name }}</strong><small>{{ item.sector }}</small></div><span>{{ item.clients
+                        }}</span>
+                </div>
+                {% else %}<p class="subtle capacity-empty-text">Nenhum computador sendo visualizado.</p>{% endfor %}
+            </div>
+        </article>
+        <article class="capacity-detail-card">
+            <div class="capacity-card-heading">
+                <h3>Usuários com mais telas</h3><span class="badge">Clientes VNC ativos</span>
+            </div>
+            <div class="capacity-ranking" id="capTopUsers">
+                {% for item in capacity_vnc.get('top_users', []) %}
+                <div class="capacity-ranking-row"><strong>{{ item.name }}</strong><span>{{ item.clients }}</span></div>
+                {% else %}<p class="subtle capacity-empty-text">Nenhum cliente VNC ativo.</p>{% endfor %}
+            </div>
+        </article>
+    </div>
+
+    <div class="capacity-detail-grid">
+        <article class="capacity-detail-card">
+            <div class="capacity-card-heading">
+                <h3>Desempenho da API de status</h3><span class="badge"><span id="capApiRequests">{{
+                        capacity_api.get('requests_total', 0) }}</span> requisições</span>
+            </div>
+            <div class="capacity-stat-grid">
+                <div><span>Ativas agora</span><strong id="capApiActive">{{ capacity_api.get('requests_active', 0)
+                        }}</strong></div>
+                <div><span>Cache aproveitado</span><strong><span id="capCacheHit">{{
+                            capacity_api.get('cache_hit_percent', 0) }}</span>%</strong></div>
+                <div><span>HTTP 304</span><strong id="capNotModified">{{ capacity_api.get('not_modified', 0) }}</strong>
+                </div>
+                <div><span>Respostas lentas</span><strong id="capSlowRequests">{{ capacity_api.get('slow_requests', 0)
+                        }}</strong></div>
+                <div><span>Última duração</span><strong><span id="capDurationLast">{{
+                            capacity_api.get('duration_last_ms', 0) }}</span> ms</strong></div>
+                <div><span>Maior duração</span><strong><span id="capDurationMax">{{ capacity_api.get('duration_max_ms',
+                            0) }}</span> ms</strong></div>
+                <div><span>Último payload</span><strong id="capPayloadLast">{{ capacity_api.get('payload_last', '0 B')
+                        }}</strong></div>
+                <div><span>Maior payload</span><strong id="capPayloadMax">{{ capacity_api.get('payload_max', '0 B')
+                        }}</strong></div>
+            </div>
+        </article>
+        <article class="capacity-detail-card">
+            <div class="capacity-card-heading">
+                <h3>Atividade VNC acumulada</h3><span class="badge"><span id="capVncStartRequests">{{
+                        capacity_runtime.get('start_requests_total', 0) }}</span> solicitações</span>
+            </div>
+            <div class="capacity-stat-grid">
+                <div><span>Aberturas concluídas</span><strong id="capVncSuccess">{{
+                        capacity_runtime.get('start_success_total', 0) }}</strong></div>
+                <div><span>Proxies reutilizados</span><strong id="capVncReused">{{
+                        capacity_runtime.get('start_reused_total', 0) }}</strong></div>
+                <div><span>Falhas de abertura</span><strong id="capVncFailures">{{
+                        capacity_runtime.get('start_failed_total', 0) }}</strong></div>
+                <div><span>Bloqueios por capacidade</span><strong id="capCapacityDenied">{{
+                        capacity_runtime.get('capacity_denied_total', 0) }}</strong></div>
+                <div><span>Encerramentos inesperados</span><strong id="capUnexpectedExits">{{
+                        capacity_runtime.get('unexpected_exits_total', 0) }}</strong></div>
+                <div><span>Proxies ociosos encerrados</span><strong id="capIdleStops">{{
+                        capacity_runtime.get('idle_stops_total', 0) }}</strong></div>
+            </div>
+        </article>
+    </div>
+
+    <div class="capacity-detail-grid">
+        <article class="capacity-detail-card">
+            <div class="capacity-card-heading">
+                <h3>Falhas VNC recentes</h3><span class="badge warning">Sem senhas ou tokens</span>
+            </div>
+            <div class="table-scroll capacity-table-scroll">
+                <table class="capacity-table">
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>Computador</th>
+                            <th>Motivo</th>
+                            <th>Mensagem</th>
+                        </tr>
+                    </thead>
+                    <tbody id="capRecentFailuresBody">
+                        {% for item in capacity_runtime.get('recent_failures', []) %}
+                        <tr>
+                            <td>{{ item.occurred_at }}</td>
+                            <td>{{ item.computer }}</td>
+                            <td><span class="badge {% if item.capacity_limited %}warning{% endif %}">{{ item.reason
+                                    }}</span></td>
+                            <td>{{ item.message }}</td>
+                        </tr>
+                        {% else %}<tr class="capacity-empty-row">
+                            <td colspan="4">Nenhuma falha VNC registrada desde a inicialização.</td>
+                        </tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </article>
+        <article class="capacity-detail-card">
+            <div class="capacity-card-heading">
+                <h3>Abas encerradas recentemente</h3><span class="badge">Últimos registros em memória</span>
+            </div>
+            <div class="table-scroll capacity-table-scroll">
+                <table class="capacity-table">
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>Usuário</th>
+                            <th>Motivo</th>
+                            <th>Duração</th>
+                            <th>VNC liberados</th>
+                        </tr>
+                    </thead>
+                    <tbody id="capRecentClosedBody">
+                        {% for item in capacity_wallboard.get('recently_closed', []) %}
+                        <tr>
+                            <td>{{ item.closed_at }}</td>
+                            <td>{{ item.username }}</td>
+                            <td><span class="badge {% if item.expired %}warning{% endif %}">{{ item.reason }}</span>
+                            </td>
+                            <td>{{ item.duration }}</td>
+                            <td>{{ item.vnc_clients }}</td>
+                        </tr>
+                        {% else %}<tr class="capacity-empty-row">
+                            <td colspan="5">Nenhuma aba encerrada recentemente.</td>
+                        </tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </article>
+    </div>
+
+    <p class="capacity-panel-note">Os dados são temporários e reiniciam com o servidor. O painel não exibe senhas,
+        tokens, portas internas nem identificadores de sessão.</p>
+</section>
+
+<section class="detail-card configuration-capacity-profile">
+    <div class="configuration-section-heading">
+        <div>
+            <h2>Perfil ampliado de capacidade</h2>
+            <p>Aplica limites maiores para a homologação com vários usuários, sem aumentar as inicializações
+                simultâneas, a fila ou as threads do Waitress.</p>
+        </div>
+        <span class="badge warning">Aplicação imediata</span>
+    </div>
+
+    <div class="summary-grid configuration-summary-grid">
+        <article class="summary-card">
+            <span>Telas por Wallboard</span>
+            <strong>{{ expanded_capacity_profile.get('WALLBOARD_VNC_MAX_ACTIVE', 25) }}</strong>
+        </article>
+        <article class="summary-card">
+            <span>Clientes por usuário</span>
+            <strong>{{ expanded_capacity_profile.get('VNC_MAX_CLIENTS_PER_USER', 35) }}</strong>
+        </article>
+        <article class="summary-card">
+            <span>Clientes globais</span>
+            <strong>{{ expanded_capacity_profile.get('VNC_GLOBAL_MAX_CLIENTS', 60) }}</strong>
+        </article>
+        <article class="summary-card">
+            <span>Proxies Websockify</span>
+            <strong>{{ expanded_capacity_profile.get('WEBSOCKIFY_MAX_ACTIVE_PROXIES', 40) }}</strong>
+        </article>
+    </div>
+
+    <p class="subtle">O perfil mantém 2 inicializações simultâneas e a fila atual, evitando picos durante a abertura das
+        telas. Os limites continuam podendo ser ajustados individualmente abaixo.</p>
+    <form method="post" class="configuration-profile-actions">
+        <button class="button" type="submit" name="action" value="apply_capacity_expanded"
+            onclick="return confirm('Aplicar o perfil ampliado de capacidade agora?');">
+            Aplicar perfil ampliado
+        </button>
+    </form>
+</section>
+
+<form method="post" class="configuration-form" id="configurationForm">
+    {% for group in setting_groups %}
+    <section class="detail-card configuration-section">
+        <div class="configuration-section-heading">
+            <div>
+                <h2>{{ group.title }}</h2>
+                <p>{{ group.description }}</p>
+            </div>
+            <span class="badge">Aplicação imediata</span>
+        </div>
+
+        <div class="configuration-settings-grid">
+            {% for item in group["items"] %}
+            {% set definition = item.definition %}
+            <article class="configuration-setting {% if settings_errors.get(item.key) %}has-error{% endif %}">
+                <div class="configuration-setting-info">
+                    <div class="configuration-setting-title-row">
+                        <h3>{{ definition.label }}</h3>
+                        {% if item.customized %}
+                        <span class="badge ok">Personalizado</span>
+                        {% else %}
+                        <span class="badge">Padrão do .env</span>
+                        {% endif %}
+                    </div>
+                    <p>{{ definition.description }}</p>
+                    <code>{{ item.key }}</code>
+                    {% if item.customized and item.updated_at %}
+                    <small>Última alteração: {{ item.updated_at }}{% if item.updated_by %} por {{ item.updated_by }}{%
+                        endif %}</small>
+                    {% else %}
+                    <small>Valor atual do .env: {{ item.env_display }}</small>
+                    {% endif %}
+                </div>
+
+                <label class="configuration-setting-control" for="{{ item.form_name }}">
+                    <span>Valor</span>
+                    <div class="configuration-input-row">
+                        {% if definition.value_type == 'choice' %}
+                        <select id="{{ item.form_name }}" name="{{ item.form_name }}">
+                            {% for choice_value, choice_label in definition.choices %}
+                            <option value="{{ choice_value }}" {% if item.value|string==choice_value|string %}selected{%
+                                endif %}>{{ choice_label }}</option>
+                            {% endfor %}
+                        </select>
+                        {% elif definition.value_type == 'bool' %}
+                        <label class="check configuration-check">
+                            <input id="{{ item.form_name }}" name="{{ item.form_name }}" type="checkbox" {% if
+                                item.value %}checked{% endif %}>
+                            Ativado
+                        </label>
+                        {% else %}
+                        <input id="{{ item.form_name }}" name="{{ item.form_name }}" type="number"
+                            value="{{ item.value }}" {% if definition.minimum is not none
+                            %}min="{{ definition.minimum }}" {% endif %} {% if definition.maximum is not none
+                            %}max="{{ definition.maximum }}" {% endif %} {% if definition.step
+                            %}step="{{ definition.step }}" {% endif %} required>
+                        {% endif %}
+                        {% if definition.unit %}<span class="configuration-unit">{{ definition.unit }}</span>{% endif %}
+                    </div>
+                    {% if settings_errors.get(item.key) %}
+                    <small class="field-error">{{ settings_errors.get(item.key) }}</small>
+                    {% endif %}
+                </label>
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
+
+    <div class="actions configuration-actions">
+        <button class="button" type="submit" name="action" value="save">Salvar configurações</button>
+        <button class="button ghost danger" type="submit" name="action" value="reset_all"
+            onclick="return confirm('Restaurar todos os parâmetros editáveis para os valores atuais do .env?');">
+            Restaurar padrões do .env
+        </button>
+    </div>
+</form>
+
+<section class="detail-card configuration-environment-card">
+    <div class="configuration-section-heading">
+        <div>
+            <h2>Ambiente e configurações protegidas</h2>
+            <p>Estes valores permanecem somente para consulta. Alterações devem ser feitas no <code>.env</code> e exigem
+                reinicialização do sistema.</p>
+        </div>
+        <span class="badge warning">Reinicialização necessária</span>
+    </div>
+
+    <div class="configuration-environment-sections">
+        {% for section in environment_sections %}
+        <article class="configuration-environment-section">
+            <h3>{{ section.title }}</h3>
+            <p>{{ section.description }}</p>
+            <dl>
+                {% for item in section["items"] %}
+                <div>
+                    <dt>{{ item.key }}</dt>
+                    <dd>{{ item.value }}</dd>
+                </div>
+                {% endfor %}
+            </dl>
+        </article>
+        {% endfor %}
+    </div>
+</section>
+
+<div class="detail-card notice-card">
+    <h2>Valores que continuam protegidos</h2>
+    <p>Senhas UltraVNC, <code>SECRET_KEY</code>, credenciais iniciais, cookies, certificado, proxy e demais segredos não
+        são gravados nem exibidos nesta tela.</p>
+</div>
+<script src="{{ url_for('static', filename='js/configuracoes_capacidade.js') }}?v=62.1"></script>
+{% endblock %}

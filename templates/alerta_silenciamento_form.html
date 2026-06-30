@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% set title = "Editar silenciamento - " ~ app_title %}
+
+{% block content %}
+<section class="page-title">
+    <div>
+        <h1>Editar silenciamento temporário</h1>
+        <p>Ajuste a janela, o motivo e o escopo. Silenciamentos encerrados permanecem somente como histórico.</p>
+    </div>
+    <a class="button ghost" href="{{ url_for('alertas') }}">Voltar</a>
+</section>
+
+<form class="form-card alert-panel-form alert-silence-edit-form" method="post">
+    <div class="form-grid alert-silence-grid">
+        <label>
+            Nome
+            <input name="nome" maxlength="120" required value="{{ silence.nome or '' }}"
+                placeholder="Ex: Manutenção elétrica">
+            {% if errors.get('nome') %}<small class="field-error">{{ errors.nome }}</small>{% endif %}
+        </label>
+        <label>
+            Motivo
+            <input name="motivo" maxlength="500" required value="{{ silence.motivo or '' }}"
+                placeholder="Motivo do silenciamento">
+            {% if errors.get('motivo') %}<small class="field-error">{{ errors.motivo }}</small>{% endif %}
+        </label>
+        <label>
+            Início
+            <input type="datetime-local" name="inicio_em" required value="{{ silence.inicio_em or '' }}">
+            {% if errors.get('inicio_em') %}<small class="field-error">{{ errors.inicio_em }}</small>{% endif %}
+        </label>
+        <label>
+            Fim
+            <input type="datetime-local" name="fim_em" required value="{{ silence.fim_em or '' }}">
+            {% if errors.get('fim_em') %}<small class="field-error">{{ errors.fim_em }}</small>{% endif %}
+        </label>
+        <label>
+            Regra
+            <select name="regra_id">
+                <option value="">Todas</option>
+                {% for rule in rules %}
+                <option value="{{ rule.id }}" {% if silence.regra_id and silence.regra_id|int==rule.id|int %}selected{%
+                    endif %}>
+                    {{ rule.nome }}{% if not rule.ativo %} (desativada){% endif %}
+                </option>
+                {% endfor %}
+            </select>
+            {% if errors.get('regra_id') %}<small class="field-error">{{ errors.regra_id }}</small>{% endif %}
+        </label>
+        <label>
+            Computador
+            <select name="computador_id">
+                <option value="">Todos</option>
+                {% for computer in computers %}
+                <option value="{{ computer.id }}" {% if silence.computador_id and
+                    silence.computador_id|int==computer.id|int %}selected{% endif %}>
+                    {{ computer.nome }}
+                </option>
+                {% endfor %}
+            </select>
+            {% if errors.get('computador_id') %}<small class="field-error">{{ errors.computador_id }}</small>{% endif %}
+        </label>
+        <label>
+            Categoria
+            <select name="categoria">
+                <option value="">Todas</option>
+                {% for category in categories %}
+                <option value="{{ category }}" {% if silence.categoria==category %}selected{% endif %}>{{ category }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>
+            Setor
+            <select name="setor">
+                <option value="">Todos</option>
+                {% for sector in sectors %}
+                <option value="{{ sector }}" {% if silence.setor==sector %}selected{% endif %}>{{ sector }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    </div>
+
+    <div class="security-note">
+        Alterar um silenciamento ativo muda imediatamente quais notificações podem ser suprimidas pelo motor.
+    </div>
+
+    <div class="actions">
+        <button class="button" type="submit">Salvar alterações</button>
+        <a class="button ghost" href="{{ url_for('alertas') }}">Cancelar</a>
+    </div>
+</form>
+{% endblock %}
